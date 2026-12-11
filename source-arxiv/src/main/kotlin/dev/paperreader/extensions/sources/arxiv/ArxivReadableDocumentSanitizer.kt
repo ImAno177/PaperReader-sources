@@ -21,10 +21,6 @@ internal data class SanitizedArxivReadableDocument(
     val assets: List<SourceReadableAsset>,
 )
 
-/**
- * Provider-owned HTML normalization. The host receives only this sanitized fragment and opaque
- * asset references; it never parses arbitrary provider HTML in its UI process.
- */
 internal class ArxivReadableDocumentSanitizer {
     fun sanitize(rawHtml: String, sourceUrl: String): SanitizedArxivReadableDocument? {
         val sourceUri = runCatching { URI(sourceUrl) }.getOrNull() ?: return null

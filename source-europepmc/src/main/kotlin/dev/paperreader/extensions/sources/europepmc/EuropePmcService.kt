@@ -86,11 +86,11 @@ class EuropePmcService : PaperSourceService() {
         val value = element.jsonObject
         val source = value["source"]?.jsonPrimitive?.contentOrNull
             ?.uppercase()
-            ?.takeIf { it.matches(Regex("[A-Z0-9_-]{2,10}")) }
+            ?.takeIf(SOURCE_CODE::matches)
             ?: return null
         val id = value["id"]?.jsonPrimitive?.contentOrNull
             ?.trim()
-            ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,100}")) }
+            ?.takeIf(RECORD_ID_PART::matches)
             ?: return null
         val title = value["title"]?.jsonPrimitive?.contentOrNull
             ?.trim()
@@ -146,33 +146,41 @@ class EuropePmcService : PaperSourceService() {
     private fun String.exactQuery(): String? {
         val value = trim()
         return when {
-            value.matches(Regex("(?i)^pmcid:\\s*PMC\\d+$")) ->
+            PMCID_QUERY.matches(value) ->
                 "PMCID:${value.substringAfter(':').trim().uppercase()}"
-            value.matches(Regex("(?i)^(?:pmid:\\s*)?\\d+$")) ->
+            PMID_QUERY.matches(value) ->
                 "EXT_ID:${value.substringAfter(':').trim()} AND SRC:MED"
-            value.normalizeDoi() != null -> "DOI:${value.normalizeDoi()}"
-            else -> null
+            else -> value.normalizeDoi()?.let { "DOI:$it" }
         }
     }
 
-    private fun String.normalizeDoi(): String? = trim()
-        .removePrefix("https://doi.org/")
+    internal fun normalizeDoi(raw: String): String? = DOI_PREFIX
+        .replace(raw.trim(), "")
+        .trim()
         .lowercase()
         .takeIf(DOI::matches)
+
+    private fun String.normalizeDoi(): String? = EuropePmcService.normalizeDoi(this)
 
     private fun String.isTrustedEuropePmcFullTextUrl(): Boolean = runCatching {
         val uri = java.net.URI(this)
         uri.scheme.equals("https", ignoreCase = true) &&
             uri.userInfo == null &&
             uri.port == -1 &&
-            uri.host?.lowercase() in setOf("europepmc.org", "www.ebi.ac.uk")
+            uri.host?.lowercase() in TRUSTED_HOSTS
     }.getOrDefault(false)
 
     private fun encode(value: String): String =
         URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
 
         const val BASE = "https://www.ebi.ac.uk/europepmc/webservices/rest"
+        val TRUSTED_HOSTS = setOf("europepmc.org", "www.ebi.ac.uk")
         val PROVIDER_RECORD_ID = Regex("[a-z0-9_-]{2,10}:[A-Za-z0-9._-]{1,100}")
+        val SOURCE_CODE = Regex("[A-Z0-9_-]{2,10}")
+        val RECORD_ID_PART = Regex("[A-Za-z0-9._-]{1,100}")
+        val PMCID_QUERY = Regex("^pmcid:\\s*PMC\\d+$", RegexOption.IGNORE_CASE)
+        val PMID_QUERY = Regex("^(?:pmid:\\s*)?\\d+$", RegexOption.IGNORE_CASE)
+        val DOI_PREFIX = Regex("^(?:https?://(?:dx\\.)?doi\\.org/|doi:\\s*)", RegexOption.IGNORE_CASE)
         val DOI = Regex("10\\.\\d{4,9}/\\S+", RegexOption.IGNORE_CASE)
         val PMID = Regex("[1-9]\\d{0,9}")
         val PMCID = Regex("PMC[1-9]\\d{0,9}")

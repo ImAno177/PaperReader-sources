@@ -122,6 +122,46 @@ class ArxivServiceTest {
         assertFalse(sanitized.bodyHtml.contains("<script", ignoreCase = true))
     }
 
+    @Test
+    fun `unversioned atom and html records omit manifestation version instead of emitting v`() {
+        val atomXml = """
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry>
+                <id>http://arxiv.org/abs/1706.03762</id>
+                <title>Attention Is All You Need</title>
+                <published>2017-06-12T00:00:00Z</published>
+              </entry>
+            </feed>
+        """.trimIndent()
+        val atomRecord = ArxivService.parse(atomXml).single()
+        org.junit.Assert.assertNull(atomRecord.manifestations.single().version)
+
+        val html = """
+            <html><head>
+              <meta property="og:url" content="https://arxiv.org/abs/solv-int/9701001">
+              <meta name="citation_date" content="1997/01/05">
+              <meta name="citation_online_date" content="1997/01/06">
+            </head>
+            <body><h1 class="title"><span class="descriptor">Title:</span>Legacy unversioned paper</h1></body></html>
+        """.trimIndent()
+        val htmlRecord = requireNotNull(ArxivService.parseHtml(html, "solv-int/9701001"))
+        org.junit.Assert.assertNull(htmlRecord.manifestations.single().version)
+        assertEquals("1997-01-06T00:00:00Z", htmlRecord.updatedAt)
+        assertEquals(
+            java.time.Instant.parse("1997-01-06T00:00:00Z"),
+            java.time.Instant.parse(requireNotNull(htmlRecord.updatedAt)),
+        )
+    }
+
+    @Test
+    fun `normalizeArxivId handles case-insensitive prefixes pdf and html urls`() {
+        assertEquals("1706.03762", ArxivService.normalizeArxivId("ARXIV:1706.03762"))
+        assertEquals("1706.03762v2", ArxivService.normalizeArxivId("arxiv:1706.03762v2"))
+        assertEquals("1706.03762v7", ArxivService.normalizeArxivId("https://arxiv.org/pdf/1706.03762v7.pdf"))
+        assertEquals("2501.04510v2", ArxivService.normalizeArxivId("HTTPS://arxiv.org/html/2501.04510v2?lang=en"))
+        assertEquals("solv-int/9701001", ArxivService.normalizeArxivId("solv-int/9701001"))
+    }
+
     private fun resource(name: String): String =
         requireNotNull(javaClass.getResource("/$name")).readText()
 

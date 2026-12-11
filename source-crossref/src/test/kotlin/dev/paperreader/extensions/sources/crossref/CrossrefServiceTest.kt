@@ -27,6 +27,13 @@ class CrossrefServiceTest {
         }
     }
 
+    @Test
+    fun `normalizeDoi accepts case-insensitive doi scheme and resolver prefixes`() {
+        assertEquals("10.1000/example", CrossrefService.normalizeDoi("DOI:10.1000/Example"))
+        assertEquals("10.1000/example", CrossrefService.normalizeDoi("HTTPS://DX.DOI.ORG/10.1000/Example"))
+        assertEquals("10.1000/example", CrossrefService.normalizeDoi("http://doi.org/10.1000/Example"))
+    }
+
     private fun resource(name: String): String =
         requireNotNull(javaClass.getResource("/$name")).readText()
 }

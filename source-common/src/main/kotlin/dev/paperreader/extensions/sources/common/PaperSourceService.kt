@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -58,14 +59,12 @@ abstract class PaperSourceService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, Job>()
     private val connections = ConcurrentHashMap<String, HttpURLConnection>()
-    /** Serializes provider calls as well as their start times (arXiv allows one connection). */
-    private val rateGate = Mutex()
-    private var nextRequestAtMillis = 0L
-    private val rateLimitPolicy by lazy {
-        SourceRateLimitPolicy(
-            baseMillis = rateLimitBackoffBaseMillis,
-            maximumMillis = maxOf(rateLimitBackoffBaseMillis, DEFAULT_MAX_RATE_LIMIT_BACKOFF_MILLIS),
-        )
+    private val rateGates = ConcurrentHashMap<String, Mutex>()
+    private val nextRequestAtMillis = ConcurrentHashMap<String, Long>()
+    private val rateLimitPolicies = ConcurrentHashMap<String, SourceRateLimitPolicy>()
+    private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000L }
+    private val hostSignerBytes: ByteArray? by lazy {
+        hostSignerSha256.takeIf(HOST_SIGNER_HEX::matches)?.hexToBytes()
     }
 
     protected abstract suspend fun searchSource(request: SourceSearchRequest): SourceSearchPage
@@ -127,11 +126,13 @@ abstract class PaperSourceService : Service() {
         maximumBytes: Long = MAX_RESPONSE_BYTES.toLong(),
     ): String {
         require(maximumBytes in 1..MAX_READABLE_DOCUMENT_BYTES)
-        return rateGate.withLock {
-            awaitRateGate()
+        val uri = URI(rawUrl)
+        val host = uri.host?.lowercase()
+        require(uri.scheme == "https" && host != null && host in allowedHosts) { "Unexpected source URL" }
+        val gate = rateGates.computeIfAbsent(host) { Mutex() }
+        return gate.withLock {
+            awaitRateGate(host)
             withContext(Dispatchers.IO) {
-                val uri = URI(rawUrl)
-                require(uri.scheme == "https" && uri.host?.lowercase() in allowedHosts) { "Unexpected source URL" }
                 val connection = uri.toURL().openConnection() as HttpURLConnection
                 connections[requestId] = connection
                 try {
@@ -144,17 +145,26 @@ abstract class PaperSourceService : Service() {
                     when (val status = connection.responseCode) {
                         404 -> throw SourceNotFoundException()
                         429 -> {
+                            val policy = rateLimitPolicies.computeIfAbsent(host) {
+                                SourceRateLimitPolicy(
+                                    baseMillis = rateLimitBackoffBaseMillis,
+                                    maximumMillis = maxOf(
+                                        rateLimitBackoffBaseMillis,
+                                        DEFAULT_MAX_RATE_LIMIT_BACKOFF_MILLIS,
+                                    ),
+                                )
+                            }
                             val retryAfter = parseRetryAfter(connection.getHeaderField("Retry-After"))
                             val cooldown = retryAfter?.coerceAtLeast(MIN_RATE_LIMIT_DELAY_MILLIS)
-                                ?: rateLimitPolicy.nextBackoffMillis()
-                            nextRequestAtMillis = maxOf(
-                                nextRequestAtMillis,
-                                System.currentTimeMillis() + cooldown,
-                            )
+                                ?: policy.nextBackoffMillis()
+                            val blockedUntil = clockMillis() + cooldown
+                            nextRequestAtMillis[host] = nextRequestAtMillis[host]
+                                ?.let { existing -> maxOf(existing, blockedUntil) }
+                                ?: blockedUntil
                             throw SourceRateLimitedException(cooldown)
                         }
                         in 200..299 -> {
-                            rateLimitPolicy.reset()
+                            rateLimitPolicies[host]?.reset()
                             readBounded(connection, maximumBytes)
                         }
                         else -> throw SourceUnavailableException("Provider returned HTTP $status")
@@ -167,10 +177,13 @@ abstract class PaperSourceService : Service() {
         }
     }
 
-    private suspend fun awaitRateGate() {
-        val waitMillis = (nextRequestAtMillis - System.currentTimeMillis()).coerceAtLeast(0)
-        if (waitMillis > 0) delay(waitMillis)
-        nextRequestAtMillis = System.currentTimeMillis() + descriptor.minimumRequestIntervalMillis
+    private suspend fun awaitRateGate(host: String) {
+        val scheduledAt = nextRequestAtMillis[host]
+        if (scheduledAt != null) {
+            val waitMillis = (scheduledAt - clockMillis()).coerceAtLeast(0L)
+            if (waitMillis > 0L) delay(waitMillis)
+        }
+        nextRequestAtMillis[host] = clockMillis() + descriptor.minimumRequestIntervalMillis
     }
 
     private fun readBounded(connection: HttpURLConnection, maximumBytes: Long): String {
@@ -210,7 +223,10 @@ abstract class PaperSourceService : Service() {
                 )
                 runCatching { callback.onFailure(error.toFailure(requestId).toBundle()) }
             } finally {
-                jobs.remove(requestId)
+                val currentJob = currentCoroutineContext()[Job]
+                if (currentJob != null) {
+                    jobs.remove(requestId, currentJob)
+                }
             }
         }
         if (jobs.putIfAbsent(requestId, job) == null) {
@@ -273,12 +289,12 @@ abstract class PaperSourceService : Service() {
             try {
                 val payload = block()
                 require(payload.metadata.requestId == requestId)
-                payload.body.asList().chunked(PaperExtensionContract.MAX_READABLE_DOCUMENT_CHUNK_BYTES).forEachIndexed { index, bytes ->
+                sliceReadableDocumentChunks(payload.body).forEachIndexed { index, bytes ->
                     callback.onChunk(
                         SourceReadableDocumentChunk(
                             requestId = requestId,
                             sequence = index,
-                            bytes = bytes.toByteArray(),
+                            bytes = bytes,
                         ).toBundle(),
                     )
                 }
@@ -298,7 +314,10 @@ abstract class PaperSourceService : Service() {
                 )
                 runCatching { callback.onFailure(error.toFailure(requestId).toBundle()) }
             } finally {
-                jobs.remove(requestId)
+                val currentJob = currentCoroutineContext()[Job]
+                if (currentJob != null) {
+                    jobs.remove(requestId, currentJob)
+                }
             }
         }
         if (jobs.putIfAbsent(requestId, job) == null) {
@@ -320,11 +339,11 @@ abstract class PaperSourceService : Service() {
     private fun requirePaperReaderCaller() {
         val packages = packageManager.getPackagesForUid(Binder.getCallingUid()).orEmpty()
         require(HOST_PACKAGE in packages) { "Caller is not PaperReader" }
-        require(hostSignerSha256.matches(Regex("[0-9a-fA-F]{64}"))) { "Host signer is not configured" }
+        val signerBytes = requireNotNull(hostSignerBytes) { "Host signer is not configured" }
         require(
             packageManager.hasSigningCertificate(
                 HOST_PACKAGE,
-                hostSignerSha256.hexToBytes(),
+                signerBytes,
                 PackageManager.CERT_INPUT_SHA256,
             ),
         ) { "PaperReader signer is not trusted" }
@@ -382,6 +401,7 @@ abstract class PaperSourceService : Service() {
         const val DEFAULT_RATE_LIMIT_BACKOFF_MILLIS = 60_000L
         const val DEFAULT_MAX_RATE_LIMIT_BACKOFF_MILLIS = 5 * 60_000L
         const val LOG_TAG = "PaperSourceService"
+        val HOST_SIGNER_HEX = Regex("[0-9a-fA-F]{64}")
     }
 }
 
@@ -401,17 +421,34 @@ data class SourceReadableDocumentPayload(
 
 private const val MAX_SOURCE_READABLE_DOCUMENT_BYTES = 4L * 1024L * 1024L
 
+internal fun sliceReadableDocumentChunks(
+    body: ByteArray,
+    chunkSize: Int = PaperExtensionContract.MAX_READABLE_DOCUMENT_CHUNK_BYTES,
+): List<ByteArray> {
+    require(chunkSize > 0)
+    if (body.isEmpty()) return emptyList()
+    val chunks = ArrayList<ByteArray>((body.size + chunkSize - 1) / chunkSize)
+    var offset = 0
+    while (offset < body.size) {
+        val end = minOf(offset + chunkSize, body.size)
+        chunks += body.copyOfRange(offset, end)
+        offset = end
+    }
+    return chunks
+}
+
+private val USER_AGENT_UNSAFE_CHARS = Regex("[^A-Za-z0-9._-]")
+
 internal fun buildSourceUserAgent(providerId: String, versionName: String?): String {
-    val providerToken = providerId.replace(Regex("[^A-Za-z0-9._-]"), "_")
+    val providerToken = providerId.replace(USER_AGENT_UNSAFE_CHARS, "_")
     val versionToken = versionName
         ?.trim()
-        ?.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        ?.replace(USER_AGENT_UNSAFE_CHARS, "_")
         ?.takeIf(String::isNotBlank)
         ?: "unknown"
     return "PaperReader-$providerToken/$versionToken (Android; +https://github.com/ImAno177/PaperReader-sources)"
 }
 
-/** Exponential cooldown used when a provider omits Retry-After (common for shared API quotas). */
 internal class SourceRateLimitPolicy(
     private val baseMillis: Long,
     private val maximumMillis: Long = 5 * 60_000L,

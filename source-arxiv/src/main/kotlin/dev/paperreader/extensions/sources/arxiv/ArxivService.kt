@@ -117,11 +117,6 @@ class ArxivService : PaperSourceService() {
     }
 
     internal companion object {
-    /**
-     * arXiv treats an unqualified space-separated `all:` expression as an OR query. A natural
-     * language search is title-oriented in PaperReader, so preserve the user's phrase and let
-     * arXiv rank exact title matches instead of expanding every word into a broad OR query.
-     */
     fun buildSearchQuery(
         query: String,
         start: Int,
@@ -194,7 +189,7 @@ class ArxivService : PaperSourceService() {
                 manifestations = listOf(
                     SourceManifestation(
                         type = "preprint",
-                        version = id.substringAfterLast('v', "").takeIf { it.all(Char::isDigit) }?.let { "v$it" },
+                        version = extractArxivVersion(id),
                         landingPageUrl = landingPage,
                         pdfUrl = pdfUrl,
                         publishedDate = publishedDate,
@@ -221,6 +216,7 @@ class ArxivService : PaperSourceService() {
             ?.normalizeDate()
         val updatedAt = document.selectFirst("meta[name=citation_online_date]")?.attr("content")
             ?.normalizeDate()
+            ?.let { "${it}T00:00:00Z" }
         val subjects = document.selectFirst(".subjects")?.text()?.let { SUBJECT_CODE.findAll(it).map { match -> match.groupValues[1] }.toSet() }
             .orEmpty()
         val doi = document.selectFirst("#arxiv-doi-link")?.attr("href")
@@ -238,7 +234,7 @@ class ArxivService : PaperSourceService() {
             manifestations = listOf(
                 SourceManifestation(
                     type = "preprint",
-                    version = id.substringAfterLast('v', "").takeIf { it.all(Char::isDigit) }?.let { "v$it" },
+                    version = extractArxivVersion(id),
                     landingPageUrl = "$HTML_BASE/abs/$id",
                     pdfUrl = "$HTML_BASE/pdf/$id",
                     publishedDate = publishedDate,
@@ -247,20 +243,27 @@ class ArxivService : PaperSourceService() {
         )
     }
 
+    internal fun normalizeArxivId(raw: String): String? {
+        val cleaned = ARXIV_SCHEME_PREFIX.replace(
+            ARXIV_URL_PREFIX.replace(raw.trim(), ""),
+            "",
+        ).substringBefore('?').substringBefore('#').replace(PDF_SUFFIX, "").trim()
+        return cleaned.takeIf(ARXIV_ID::matches)
+    }
+
+    internal fun extractArxivVersion(id: String): String? {
+        val match = VERSION_SUFFIX.find(id.trim()) ?: return null
+        return "v${match.groupValues[1]}"
+    }
+
     private fun Element.text(name: String, namespace: String = ATOM_NAMESPACE): String? =
         getElementsByTagNameNS(namespace, name).item(0)?.textContent?.trim()?.takeIf(String::isNotBlank)
 
-    private fun String.clean(): String = replace(Regex("\\s+"), " ").trim()
+    private fun String.clean(): String = replace(WHITESPACE, " ").trim()
 
-    private fun String.normalizeArxivId(): String? {
-        val value = trim()
-            .substringAfter("arxiv.org/abs/", this)
-            .removePrefix("arXiv:")
-            .substringBefore('?')
-        return value.takeIf(ARXIV_ID::matches)
-    }
+    private fun String.normalizeArxivId(): String? = ArxivService.normalizeArxivId(this)
 
-    private fun String.substringBeforeVersion(): String = replace(Regex("v\\d+$", RegexOption.IGNORE_CASE), "")
+    private fun String.substringBeforeVersion(): String = replace(VERSION_BEFORE_SUFFIX, "")
 
     private fun String.normalizeDate(): String? = replace('/', '-').take(10).takeIf(ISO_DATE::matches)
 
@@ -276,6 +279,12 @@ class ArxivService : PaperSourceService() {
         val ISO_DATE = Regex("\\d{4}-\\d{2}-\\d{2}")
         val DOI = Regex("10\\.\\d{4,9}/\\S+", RegexOption.IGNORE_CASE)
         val SUBJECT_CODE = Regex("\\(([A-Za-z0-9.-]+)\\)")
+        val WHITESPACE = Regex("\\s+")
+        val VERSION_SUFFIX = Regex("v([1-9][0-9]*)$", RegexOption.IGNORE_CASE)
+        val VERSION_BEFORE_SUFFIX = Regex("v\\d+$", RegexOption.IGNORE_CASE)
+        val PDF_SUFFIX = Regex("\\.pdf$", RegexOption.IGNORE_CASE)
+        val ARXIV_URL_PREFIX = Regex("^https?://(?:export\\.)?arxiv\\.org/(?:abs|pdf|html)/", RegexOption.IGNORE_CASE)
+        val ARXIV_SCHEME_PREFIX = Regex("^arxiv:\\s*", RegexOption.IGNORE_CASE)
         val ARXIV_ID = Regex(
             "(?:\\d{4}\\.\\d{4,5}|[a-z][a-z0-9.-]*/\\d{7})(?:v\\d+)?",
             RegexOption.IGNORE_CASE,

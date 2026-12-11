@@ -23,6 +23,12 @@ class EuropePmcServiceTest {
         assertNull(requireNotNull(record).manifestations.single().pdfUrl)
     }
 
+    @Test
+    fun `normalizeDoi accepts case-insensitive prefixes`() {
+        assertEquals("10.1000/example", EuropePmcService.normalizeDoi("DOI:10.1000/Example"))
+        assertEquals("10.1000/example", EuropePmcService.normalizeDoi("HTTPS://DX.DOI.ORG/10.1000/Example"))
+    }
+
     private fun resource(name: String): String =
         requireNotNull(javaClass.getResource("/$name")).readText()
 }

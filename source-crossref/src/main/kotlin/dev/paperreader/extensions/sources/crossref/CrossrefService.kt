@@ -106,17 +106,19 @@ class CrossrefService : PaperSourceService() {
 
     private fun plainText(value: String): String = Jsoup.parse(value).text().trim()
 
-    private fun String.normalizeDoi(): String? = trim()
-        .removePrefix("https://doi.org/")
-        .removePrefix("http://doi.org/")
-        .removePrefix("doi:")
+    internal fun normalizeDoi(raw: String): String? = DOI_PREFIX
+        .replace(raw.trim(), "")
         .trim()
         .lowercase()
-        .takeIf { it.matches(Regex("10\\.\\d{4,9}/\\S+")) }
+        .takeIf(DOI::matches)
+
+    private fun String.normalizeDoi(): String? = CrossrefService.normalizeDoi(this)
 
     private fun encode(value: String): String =
         URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
 
         const val BASE = "https://api.crossref.org"
+        val DOI_PREFIX = Regex("^(?:https?://(?:dx\\.)?doi\\.org/|doi:\\s*)", RegexOption.IGNORE_CASE)
+        val DOI = Regex("10\\.\\d{4,9}/\\S+", RegexOption.IGNORE_CASE)
     }
 }

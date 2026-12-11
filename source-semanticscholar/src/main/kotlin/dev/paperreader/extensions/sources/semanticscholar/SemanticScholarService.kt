@@ -83,11 +83,10 @@ class SemanticScholarService : PaperSourceService() {
     }
 
     internal companion object {
-    /** Prefer Semantic Scholar's closest-title endpoint for title-shaped natural language. */
     fun isTitleLikeQuery(query: String): Boolean {
         val normalized = query.trim().removeSurrounding("\"").trim()
-        if (normalized.isEmpty() || normalized.contains(Regex("https?://|10\\.\\d{4,9}/|arxiv:"))) return false
-        val tokens = normalized.split(Regex("\\s+")).filter(String::isNotBlank)
+        if (normalized.isEmpty() || TITLE_DISQUALIFIER.containsMatchIn(normalized)) return false
+        val tokens = normalized.split(WHITESPACE).filter(String::isNotBlank)
         return tokens.size >= 4 && tokens.any { it.lowercase() in TITLE_STOP_WORDS }
     }
 
@@ -107,10 +106,10 @@ class SemanticScholarService : PaperSourceService() {
             ?.trim()
             ?.takeIf(String::isNotBlank)
         val pmid = externalIds?.get("PubMed")?.jsonPrimitive?.contentOrNull
-            ?.takeIf { it.matches(Regex("[1-9]\\d{0,9}")) }
+            ?.takeIf(PMID::matches)
         val pmcid = externalIds?.get("PubMedCentral")?.jsonPrimitive?.contentOrNull
             ?.uppercase()
-            ?.takeIf { it.matches(Regex("PMC[1-9]\\d{0,9}")) }
+            ?.takeIf(PMCID::matches)
         val publishedDate = value["publicationDate"]?.jsonPrimitive?.contentOrNull
             ?.takeIf(ISO_DATE::matches)
             ?: value["year"]?.jsonPrimitive?.intOrNull
@@ -133,10 +132,13 @@ class SemanticScholarService : PaperSourceService() {
         )
     }
 
-    private fun String.normalizeDoi(): String? = trim()
-        .removePrefix("https://doi.org/")
+    internal fun normalizeDoi(raw: String): String? = DOI_PREFIX
+        .replace(raw.trim(), "")
+        .trim()
         .lowercase()
-        .takeIf { it.matches(Regex("10\\.\\d{4,9}/\\S+")) }
+        .takeIf(DOI::matches)
+
+    private fun String.normalizeDoi(): String? = SemanticScholarService.normalizeDoi(this)
 
     private fun encode(value: String): String =
         URLEncoder.encode(value.trim(), StandardCharsets.UTF_8.name()).replace("+", "%20")
@@ -144,6 +146,12 @@ class SemanticScholarService : PaperSourceService() {
         const val BASE = "https://api.semanticscholar.org/graph/v1"
         val PAPER_ID = Regex("[0-9a-fA-F]{40}")
         val ISO_DATE = Regex("\\d{4}-\\d{2}-\\d{2}")
+        val WHITESPACE = Regex("\\s+")
+        val TITLE_DISQUALIFIER = Regex("https?://|10\\.\\d{4,9}/|arxiv:", RegexOption.IGNORE_CASE)
+        val PMID = Regex("[1-9]\\d{0,9}")
+        val PMCID = Regex("PMC[1-9]\\d{0,9}")
+        val DOI_PREFIX = Regex("^(?:https?://(?:dx\\.)?doi\\.org/|doi:\\s*)", RegexOption.IGNORE_CASE)
+        val DOI = Regex("10\\.\\d{4,9}/\\S+", RegexOption.IGNORE_CASE)
         val TITLE_STOP_WORDS = setOf("a", "an", "all", "and", "for", "in", "is", "of", "on", "the", "to", "you")
     }
 }
