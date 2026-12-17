@@ -394,7 +394,6 @@ internal fun buildSourceUserAgent(providerId: String, versionName: String?): Str
     return "PaperReader-$providerToken/$versionToken (Android; +https://github.com/ImAno177/PaperReader-sources)"
 }
 
-/** Exponential cooldown used when a provider omits Retry-After (common for shared API quotas). */
 private val sourceRequestGates = ConcurrentHashMap<String, SourceRequestGate>()
 
 internal fun sourceRequestGate(
@@ -442,6 +441,7 @@ internal class SourceRequestGate(
     }
 }
 
+/** Exponential cooldown used when a provider omits Retry-After (common for shared API quotas). */
 internal class SourceRateLimitPolicy(
     private val baseMillis: Long,
     private val maximumMillis: Long = 5 * 60_000L,
