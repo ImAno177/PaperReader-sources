@@ -54,44 +54,30 @@ class SourceRateLimitPolicyTest {
     }
 
     @Test
-    fun `a short rate limit cooldown delays the next request`() = runTest {
+    fun `a first rate limit cooldown is waited out`() = runTest {
         val gate = SourceRequestGate(minimumIntervalMillis = 3_000, backoffBaseMillis = 15_000) { testScheduler.currentTime }
 
-        val cooldown = gate.withTurn { gate.rateLimited(retryAfterMillis = 8_000) }
+        val cooldown = gate.withTurn { gate.rateLimited(retryAfterMillis = null) }
         var nextStart = -1L
         gate.withTurn { nextStart = testScheduler.currentTime }
 
-        assertEquals(8_000, cooldown)
-        assertEquals(8_000, nextStart)
+        assertEquals(15_000, cooldown)
+        assertEquals(15_000, nextStart)
     }
 
     @Test
-    fun `a long rate limit cooldown fails the next request at once with the remaining time`() = runTest {
+    fun `a longer cooldown fails the next request at once and keeps the schedule`() = runTest {
         val gate = SourceRequestGate(minimumIntervalMillis = 3_000, backoffBaseMillis = 15_000) { testScheduler.currentTime }
-        gate.withTurn { gate.rateLimited(retryAfterMillis = null) }
-        testScheduler.advanceTimeBy(2_000)
+        gate.withTurn { gate.rateLimited(retryAfterMillis = 15_001) }
+        var called = false
 
-        val failure = runCatching { gate.withTurn { "called" } }.exceptionOrNull()
-        testScheduler.advanceTimeBy(8_000)
-        val waited = runCatching { gate.withTurn { testScheduler.currentTime } }
+        val rejected = runCatching { gate.withTurn { called = true } }.exceptionOrNull()
+        testScheduler.advanceTimeBy(1_000)
+        val nextStart = gate.withTurn { testScheduler.currentTime }
 
-        assertEquals(13_000L, (failure as SourceCooldownException).remainingMillis)
-        assertEquals(15_000L, waited.getOrThrow())
-    }
-
-    @Test
-    fun `a caller may wait out a longer cooldown and the rejection reports rate limited`() = runTest {
-        val gate = SourceRequestGate(minimumIntervalMillis = 3_000, backoffBaseMillis = 15_000) { testScheduler.currentTime }
-        gate.withTurn { gate.rateLimited(retryAfterMillis = null) }
-
-        val rejected = runCatching { gate.withTurn { "called" } }.exceptionOrNull() as SourceCooldownException
-        val fallbackStart = gate.withTurn(maxWaitMillis = 20_000) { testScheduler.currentTime }
-        val failure = rejected.toFailure("request")
-
-        assertEquals(15_000L, fallbackStart)
-        assertEquals(ExtensionFailureCode.RATE_LIMITED, failure.code)
-        assertEquals(15_000L, failure.retryAfterMillis)
-        assertEquals("request", failure.requestId)
+        assertEquals(15_001L, (rejected as SourceCooldownException).remainingMillis)
+        assertEquals(false, called)
+        assertEquals(15_001L, nextStart)
     }
 
     @Test

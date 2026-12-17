@@ -123,10 +123,9 @@ abstract class PaperSourceService : Service() {
         rawUrl: String,
         accept: String = "application/json",
         maximumBytes: Long = MAX_RESPONSE_BYTES.toLong(),
-        maxCooldownWaitMillis: Long = DEFAULT_SOURCE_MAX_WAIT_MILLIS,
     ): String {
         require(maximumBytes in 1..MAX_READABLE_DOCUMENT_BYTES)
-        return requestGate.withTurn(maxCooldownWaitMillis) {
+        return requestGate.withTurn {
             withContext(Dispatchers.IO) {
                 val uri = URI(rawUrl)
                 require(uri.scheme == "https" && uri.host?.lowercase() in allowedHosts) { "Unexpected source URL" }
@@ -356,7 +355,6 @@ data class SourceReadableDocumentPayload(
         .joinToString("") { "%02x".format(it) }
 }
 
-internal const val DEFAULT_SOURCE_MAX_WAIT_MILLIS = 10_000L
 private const val MAX_SOURCE_READABLE_DOCUMENT_BYTES = 4L * 1024L * 1024L
 
 internal fun buildSourceUserAgent(providerId: String, versionName: String?): String {
@@ -395,9 +393,9 @@ internal class SourceRequestGate(
         require(minimumIntervalMillis >= 0)
     }
 
-    suspend fun <T> withTurn(maxWaitMillis: Long = DEFAULT_SOURCE_MAX_WAIT_MILLIS, block: suspend () -> T): T = mutex.withLock {
+    suspend fun <T> withTurn(block: suspend () -> T): T = mutex.withLock {
         val waitMillis = nextRequestAtMillis - now()
-        if (waitMillis > maxWaitMillis) throw SourceCooldownException(waitMillis)
+        if (waitMillis > MAX_WAIT_MILLIS) throw SourceCooldownException(waitMillis)
         if (waitMillis > 0) delay(waitMillis)
         nextRequestAtMillis = now() + minimumIntervalMillis
         block()
@@ -414,6 +412,7 @@ internal class SourceRequestGate(
     private companion object {
         const val MIN_RATE_LIMIT_DELAY_MILLIS = 1_000L
         const val MAX_RATE_LIMIT_BACKOFF_MILLIS = 5 * 60_000L
+        const val MAX_WAIT_MILLIS = 15_000L
     }
 }
 

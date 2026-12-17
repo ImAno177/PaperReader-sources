@@ -28,7 +28,7 @@ import org.jsoup.Jsoup
 class ArxivService : PaperSourceService() {
     override val hostSignerSha256: String = BuildConfig.PAPERREADER_HOST_SIGNER_SHA256
     override val allowedHosts = setOf("arxiv.org", "export.arxiv.org")
-    override val rateLimitBackoffBaseMillis: Long = RATE_LIMIT_BACKOFF_BASE_MILLIS
+    override val rateLimitBackoffBaseMillis: Long = 15_000
     override val descriptor = SourceExtensionDescriptor(
         packageName = BuildConfig.APPLICATION_ID,
         providerId = "arxiv",
@@ -109,17 +109,12 @@ class ArxivService : PaperSourceService() {
     } catch (_: SourceNotFoundException) {
         emptyList()
     } catch (_: SourceRateLimitedException) {
-        abstractPageRecord(requestId, id)
+        listOfNotNull(parseHtml(get(requestId, "$HTML_BASE/abs/$id", "text/html"), id))
     } catch (_: SourceUnavailableException) {
-        abstractPageRecord(requestId, id)
+        listOfNotNull(parseHtml(get(requestId, "$HTML_BASE/abs/$id", "text/html"), id))
     } catch (_: IOException) {
-        abstractPageRecord(requestId, id)
+        listOfNotNull(parseHtml(get(requestId, "$HTML_BASE/abs/$id", "text/html"), id))
     }
-
-    private suspend fun abstractPageRecord(requestId: String, id: String): List<SourcePaperRecord> =
-        listOfNotNull(
-            parseHtml(get(requestId, "$HTML_BASE/abs/$id", "text/html", maxCooldownWaitMillis = FALLBACK_MAX_WAIT_MILLIS), id),
-        )
 
     internal companion object {
     /**
@@ -276,9 +271,6 @@ class ArxivService : PaperSourceService() {
 
         const val BASE = "https://export.arxiv.org/api"
         const val HTML_BASE = "https://arxiv.org"
-        const val RATE_LIMIT_BACKOFF_BASE_MILLIS = 15_000L
-        const val FALLBACK_MAX_WAIT_MILLIS = 20_000L
-        const val HOST_REQUEST_TIMEOUT_MILLIS = 35_000L
         const val ATOM_NAMESPACE = "http://www.w3.org/2005/Atom"
         const val ARXIV_NAMESPACE = "http://arxiv.org/schemas/atom"
         val ISO_DATE = Regex("\\d{4}-\\d{2}-\\d{2}")
