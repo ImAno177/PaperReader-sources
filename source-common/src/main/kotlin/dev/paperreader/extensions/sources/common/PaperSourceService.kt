@@ -322,6 +322,12 @@ abstract class PaperSourceService : Service() {
             "Provider rate limited the request",
             retryAfterMillis,
         )
+        is SourceCooldownException -> ExtensionFailure(
+            requestId,
+            ExtensionFailureCode.RATE_LIMITED,
+            "Provider is cooling down after a rate limit",
+            remainingMillis,
+        )
         is SourceUnavailableException -> ExtensionFailure(
             requestId,
             ExtensionFailureCode.UNAVAILABLE,
@@ -422,6 +428,7 @@ internal class SourceRequestGate(
 
     suspend fun <T> withTurn(block: suspend () -> T): T = mutex.withLock {
         val waitMillis = nextRequestAtMillis - now()
+        if (waitMillis > MAX_WAIT_MILLIS) throw SourceCooldownException(waitMillis)
         if (waitMillis > 0) delay(waitMillis)
         nextRequestAtMillis = now() + minimumIntervalMillis
         block()
@@ -438,8 +445,11 @@ internal class SourceRequestGate(
     private companion object {
         const val MIN_RATE_LIMIT_DELAY_MILLIS = 1_000L
         const val MAX_RATE_LIMIT_BACKOFF_MILLIS = 5 * 60_000L
+        const val MAX_WAIT_MILLIS = 10_000L
     }
 }
+
+internal class SourceCooldownException(val remainingMillis: Long) : RuntimeException()
 
 /** Exponential cooldown used when a provider omits Retry-After (common for shared API quotas). */
 internal class SourceRateLimitPolicy(

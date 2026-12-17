@@ -53,15 +53,29 @@ class SourceRateLimitPolicyTest {
     }
 
     @Test
-    fun `rate limit cooldown delays the next request`() = runTest {
+    fun `a short rate limit cooldown delays the next request`() = runTest {
         val gate = SourceRequestGate(minimumIntervalMillis = 3_000, backoffBaseMillis = 15_000) { testScheduler.currentTime }
 
-        val cooldown = gate.withTurn { gate.rateLimited(retryAfterMillis = null) }
+        val cooldown = gate.withTurn { gate.rateLimited(retryAfterMillis = 8_000) }
         var nextStart = -1L
         gate.withTurn { nextStart = testScheduler.currentTime }
 
-        assertEquals(15_000, cooldown)
-        assertEquals(15_000, nextStart)
+        assertEquals(8_000, cooldown)
+        assertEquals(8_000, nextStart)
+    }
+
+    @Test
+    fun `a long rate limit cooldown fails the next request at once with the remaining time`() = runTest {
+        val gate = SourceRequestGate(minimumIntervalMillis = 3_000, backoffBaseMillis = 15_000) { testScheduler.currentTime }
+        gate.withTurn { gate.rateLimited(retryAfterMillis = null) }
+        testScheduler.advanceTimeBy(2_000)
+
+        val failure = runCatching { gate.withTurn { "called" } }.exceptionOrNull()
+        testScheduler.advanceTimeBy(8_000)
+        val waited = runCatching { gate.withTurn { testScheduler.currentTime } }
+
+        assertEquals(13_000L, (failure as SourceCooldownException).remainingMillis)
+        assertEquals(15_000L, waited.getOrThrow())
     }
 
     @Test
