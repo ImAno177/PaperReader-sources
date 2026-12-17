@@ -1,6 +1,8 @@
 package dev.paperreader.extensions.sources.common
 
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class SourceRateLimitPolicyTest {
@@ -38,5 +40,35 @@ class SourceRateLimitPolicyTest {
         assertEquals(30_000, policy.nextBackoffMillis())
         policy.reset()
         assertEquals(15_000, policy.nextBackoffMillis())
+    }
+
+    @Test
+    fun `gate spaces requests by the minimum interval`() = runTest {
+        val gate = SourceRequestGate(minimumIntervalMillis = 3_000, backoffBaseMillis = 15_000) { testScheduler.currentTime }
+        val starts = mutableListOf<Long>()
+
+        repeat(3) { gate.withTurn { starts += testScheduler.currentTime } }
+
+        assertEquals(listOf(0L, 3_000L, 6_000L), starts)
+    }
+
+    @Test
+    fun `rate limit cooldown delays the next request`() = runTest {
+        val gate = SourceRequestGate(minimumIntervalMillis = 3_000, backoffBaseMillis = 15_000) { testScheduler.currentTime }
+
+        val cooldown = gate.withTurn { gate.rateLimited(retryAfterMillis = null) }
+        var nextStart = -1L
+        gate.withTurn { nextStart = testScheduler.currentTime }
+
+        assertEquals(15_000, cooldown)
+        assertEquals(15_000, nextStart)
+    }
+
+    @Test
+    fun `service instances of one provider share a gate`() {
+        val first = sourceRequestGate("gate-test", minimumIntervalMillis = 3_000, backoffBaseMillis = 15_000)
+        val second = sourceRequestGate("gate-test", minimumIntervalMillis = 3_000, backoffBaseMillis = 15_000)
+
+        assertSame(first, second)
     }
 }

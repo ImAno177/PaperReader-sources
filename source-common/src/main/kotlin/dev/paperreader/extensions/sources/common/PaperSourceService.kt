@@ -58,13 +58,11 @@ abstract class PaperSourceService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, Job>()
     private val connections = ConcurrentHashMap<String, HttpURLConnection>()
-    /** Serializes provider calls as well as their start times (arXiv allows one connection). */
-    private val rateGate = Mutex()
-    private var nextRequestAtMillis = 0L
-    private val rateLimitPolicy by lazy {
-        SourceRateLimitPolicy(
-            baseMillis = rateLimitBackoffBaseMillis,
-            maximumMillis = maxOf(rateLimitBackoffBaseMillis, DEFAULT_MAX_RATE_LIMIT_BACKOFF_MILLIS),
+    private val requestGate by lazy {
+        sourceRequestGate(
+            providerId = descriptor.providerId,
+            minimumIntervalMillis = descriptor.minimumRequestIntervalMillis,
+            backoffBaseMillis = rateLimitBackoffBaseMillis,
         )
     }
 
@@ -127,8 +125,7 @@ abstract class PaperSourceService : Service() {
         maximumBytes: Long = MAX_RESPONSE_BYTES.toLong(),
     ): String {
         require(maximumBytes in 1..MAX_READABLE_DOCUMENT_BYTES)
-        return rateGate.withLock {
-            awaitRateGate()
+        return requestGate.withTurn {
             withContext(Dispatchers.IO) {
                 val uri = URI(rawUrl)
                 require(uri.scheme == "https" && uri.host?.lowercase() in allowedHosts) { "Unexpected source URL" }
@@ -145,16 +142,10 @@ abstract class PaperSourceService : Service() {
                         404 -> throw SourceNotFoundException()
                         429 -> {
                             val retryAfter = parseRetryAfter(connection.getHeaderField("Retry-After"))
-                            val cooldown = retryAfter?.coerceAtLeast(MIN_RATE_LIMIT_DELAY_MILLIS)
-                                ?: rateLimitPolicy.nextBackoffMillis()
-                            nextRequestAtMillis = maxOf(
-                                nextRequestAtMillis,
-                                System.currentTimeMillis() + cooldown,
-                            )
-                            throw SourceRateLimitedException(cooldown)
+                            throw SourceRateLimitedException(requestGate.rateLimited(retryAfter))
                         }
                         in 200..299 -> {
-                            rateLimitPolicy.reset()
+                            requestGate.succeeded()
                             readBounded(connection, maximumBytes)
                         }
                         else -> throw SourceUnavailableException("Provider returned HTTP $status")
@@ -165,12 +156,6 @@ abstract class PaperSourceService : Service() {
                 }
             }
         }
-    }
-
-    private suspend fun awaitRateGate() {
-        val waitMillis = (nextRequestAtMillis - System.currentTimeMillis()).coerceAtLeast(0)
-        if (waitMillis > 0) delay(waitMillis)
-        nextRequestAtMillis = System.currentTimeMillis() + descriptor.minimumRequestIntervalMillis
     }
 
     private fun readBounded(connection: HttpURLConnection, maximumBytes: Long): String {
@@ -378,9 +363,7 @@ abstract class PaperSourceService : Service() {
         const val READ_TIMEOUT_MILLIS = 20_000
         const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
         const val MAX_READABLE_DOCUMENT_BYTES = MAX_SOURCE_READABLE_DOCUMENT_BYTES
-        const val MIN_RATE_LIMIT_DELAY_MILLIS = 1_000L
         const val DEFAULT_RATE_LIMIT_BACKOFF_MILLIS = 60_000L
-        const val DEFAULT_MAX_RATE_LIMIT_BACKOFF_MILLIS = 5 * 60_000L
         const val LOG_TAG = "PaperSourceService"
     }
 }
@@ -409,6 +392,53 @@ internal fun buildSourceUserAgent(providerId: String, versionName: String?): Str
         ?.takeIf(String::isNotBlank)
         ?: "unknown"
     return "PaperReader-$providerToken/$versionToken (Android; +https://github.com/ImAno177/PaperReader-sources)"
+}
+
+private val sourceRequestGates = ConcurrentHashMap<String, SourceRequestGate>()
+
+internal fun sourceRequestGate(
+    providerId: String,
+    minimumIntervalMillis: Long,
+    backoffBaseMillis: Long,
+): SourceRequestGate = sourceRequestGates.computeIfAbsent(providerId) {
+    SourceRequestGate(minimumIntervalMillis, backoffBaseMillis)
+}
+
+internal class SourceRequestGate(
+    private val minimumIntervalMillis: Long,
+    backoffBaseMillis: Long,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private val mutex = Mutex()
+    private var nextRequestAtMillis = 0L
+    private val policy = SourceRateLimitPolicy(
+        baseMillis = backoffBaseMillis,
+        maximumMillis = maxOf(backoffBaseMillis, MAX_RATE_LIMIT_BACKOFF_MILLIS),
+    )
+
+    init {
+        require(minimumIntervalMillis >= 0)
+    }
+
+    suspend fun <T> withTurn(block: suspend () -> T): T = mutex.withLock {
+        val waitMillis = nextRequestAtMillis - now()
+        if (waitMillis > 0) delay(waitMillis)
+        nextRequestAtMillis = now() + minimumIntervalMillis
+        block()
+    }
+
+    fun rateLimited(retryAfterMillis: Long?): Long {
+        val cooldown = retryAfterMillis?.coerceAtLeast(MIN_RATE_LIMIT_DELAY_MILLIS) ?: policy.nextBackoffMillis()
+        nextRequestAtMillis = maxOf(nextRequestAtMillis, now() + cooldown)
+        return cooldown
+    }
+
+    fun succeeded() = policy.reset()
+
+    private companion object {
+        const val MIN_RATE_LIMIT_DELAY_MILLIS = 1_000L
+        const val MAX_RATE_LIMIT_BACKOFF_MILLIS = 5 * 60_000L
+    }
 }
 
 /** Exponential cooldown used when a provider omits Retry-After (common for shared API quotas). */
