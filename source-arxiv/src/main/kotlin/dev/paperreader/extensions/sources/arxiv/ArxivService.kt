@@ -109,12 +109,17 @@ class ArxivService : PaperSourceService() {
     } catch (_: SourceNotFoundException) {
         emptyList()
     } catch (_: SourceRateLimitedException) {
-        listOfNotNull(parseHtml(get(requestId, "$HTML_BASE/abs/$id", "text/html"), id))
+        abstractPageRecord(requestId, id)
     } catch (_: SourceUnavailableException) {
-        listOfNotNull(parseHtml(get(requestId, "$HTML_BASE/abs/$id", "text/html"), id))
+        abstractPageRecord(requestId, id)
     } catch (_: IOException) {
-        listOfNotNull(parseHtml(get(requestId, "$HTML_BASE/abs/$id", "text/html"), id))
+        abstractPageRecord(requestId, id)
     }
+
+    private suspend fun abstractPageRecord(requestId: String, id: String): List<SourcePaperRecord> =
+        listOfNotNull(
+            parseHtml(get(requestId, "$HTML_BASE/abs/$id", "text/html", maxCooldownWaitMillis = FALLBACK_MAX_WAIT_MILLIS), id),
+        )
 
     internal companion object {
     /**
@@ -271,6 +276,7 @@ class ArxivService : PaperSourceService() {
 
         const val BASE = "https://export.arxiv.org/api"
         const val HTML_BASE = "https://arxiv.org"
+        const val FALLBACK_MAX_WAIT_MILLIS = 20_000L
         const val ATOM_NAMESPACE = "http://www.w3.org/2005/Atom"
         const val ARXIV_NAMESPACE = "http://arxiv.org/schemas/atom"
         val ISO_DATE = Regex("\\d{4}-\\d{2}-\\d{2}")

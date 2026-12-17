@@ -1,5 +1,6 @@
 package dev.paperreader.extensions.sources.common
 
+import dev.paperreader.extensions.api.ExtensionFailureCode
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -76,6 +77,21 @@ class SourceRateLimitPolicyTest {
 
         assertEquals(13_000L, (failure as SourceCooldownException).remainingMillis)
         assertEquals(15_000L, waited.getOrThrow())
+    }
+
+    @Test
+    fun `a caller may wait out a longer cooldown and the rejection reports rate limited`() = runTest {
+        val gate = SourceRequestGate(minimumIntervalMillis = 3_000, backoffBaseMillis = 15_000) { testScheduler.currentTime }
+        gate.withTurn { gate.rateLimited(retryAfterMillis = null) }
+
+        val rejected = runCatching { gate.withTurn { "called" } }.exceptionOrNull() as SourceCooldownException
+        val fallbackStart = gate.withTurn(maxWaitMillis = 20_000) { testScheduler.currentTime }
+        val failure = rejected.toFailure("request")
+
+        assertEquals(15_000L, fallbackStart)
+        assertEquals(ExtensionFailureCode.RATE_LIMITED, failure.code)
+        assertEquals(15_000L, failure.retryAfterMillis)
+        assertEquals("request", failure.requestId)
     }
 
     @Test

@@ -123,9 +123,10 @@ abstract class PaperSourceService : Service() {
         rawUrl: String,
         accept: String = "application/json",
         maximumBytes: Long = MAX_RESPONSE_BYTES.toLong(),
+        maxCooldownWaitMillis: Long = 10_000L,
     ): String {
         require(maximumBytes in 1..MAX_READABLE_DOCUMENT_BYTES)
-        return requestGate.withTurn {
+        return requestGate.withTurn(maxCooldownWaitMillis) {
             withContext(Dispatchers.IO) {
                 val uri = URI(rawUrl)
                 require(uri.scheme == "https" && uri.host?.lowercase() in allowedHosts) { "Unexpected source URL" }
@@ -322,12 +323,7 @@ abstract class PaperSourceService : Service() {
             "Provider rate limited the request",
             retryAfterMillis,
         )
-        is SourceCooldownException -> ExtensionFailure(
-            requestId,
-            ExtensionFailureCode.RATE_LIMITED,
-            "Provider is cooling down after a rate limit",
-            remainingMillis,
-        )
+        is SourceCooldownException -> toFailure(requestId)
         is SourceUnavailableException -> ExtensionFailure(
             requestId,
             ExtensionFailureCode.UNAVAILABLE,
@@ -426,9 +422,9 @@ internal class SourceRequestGate(
         require(minimumIntervalMillis >= 0)
     }
 
-    suspend fun <T> withTurn(block: suspend () -> T): T = mutex.withLock {
+    suspend fun <T> withTurn(maxWaitMillis: Long = DEFAULT_MAX_WAIT_MILLIS, block: suspend () -> T): T = mutex.withLock {
         val waitMillis = nextRequestAtMillis - now()
-        if (waitMillis > MAX_WAIT_MILLIS) throw SourceCooldownException(waitMillis)
+        if (waitMillis > maxWaitMillis) throw SourceCooldownException(waitMillis)
         if (waitMillis > 0) delay(waitMillis)
         nextRequestAtMillis = now() + minimumIntervalMillis
         block()
@@ -445,11 +441,18 @@ internal class SourceRequestGate(
     private companion object {
         const val MIN_RATE_LIMIT_DELAY_MILLIS = 1_000L
         const val MAX_RATE_LIMIT_BACKOFF_MILLIS = 5 * 60_000L
-        const val MAX_WAIT_MILLIS = 10_000L
+        const val DEFAULT_MAX_WAIT_MILLIS = 10_000L
     }
 }
 
-internal class SourceCooldownException(val remainingMillis: Long) : RuntimeException()
+internal class SourceCooldownException(val remainingMillis: Long) : RuntimeException() {
+    fun toFailure(requestId: String) = ExtensionFailure(
+        requestId,
+        ExtensionFailureCode.RATE_LIMITED,
+        "Provider is cooling down after a rate limit",
+        remainingMillis,
+    )
+}
 
 /** Exponential cooldown used when a provider omits Retry-After (common for shared API quotas). */
 internal class SourceRateLimitPolicy(
