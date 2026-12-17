@@ -1,5 +1,6 @@
 package dev.paperreader.extensions.sources.common
 
+import dev.paperreader.extensions.api.ExtensionFailureCode
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -53,7 +54,7 @@ class SourceRateLimitPolicyTest {
     }
 
     @Test
-    fun `rate limit cooldown delays the next request`() = runTest {
+    fun `a first rate limit cooldown is waited out`() = runTest {
         val gate = SourceRequestGate(minimumIntervalMillis = 3_000, backoffBaseMillis = 15_000) { testScheduler.currentTime }
 
         val cooldown = gate.withTurn { gate.rateLimited(retryAfterMillis = null) }
@@ -62,6 +63,32 @@ class SourceRateLimitPolicyTest {
 
         assertEquals(15_000, cooldown)
         assertEquals(15_000, nextStart)
+    }
+
+    @Test
+    fun `a longer cooldown fails the next request at once and keeps the schedule`() = runTest {
+        val gate = SourceRequestGate(minimumIntervalMillis = 3_000, backoffBaseMillis = 15_000) { testScheduler.currentTime }
+        gate.withTurn { gate.rateLimited(retryAfterMillis = 15_001) }
+        var called = false
+
+        val rejected = runCatching { gate.withTurn { called = true } }.exceptionOrNull()
+        testScheduler.advanceTimeBy(1_000)
+        val nextStart = gate.withTurn { testScheduler.currentTime }
+
+        assertEquals(15_001L, (rejected as SourceCooldownException).remainingMillis)
+        assertEquals(false, called)
+        assertEquals(15_001L, nextStart)
+    }
+
+    @Test
+    fun `service failures map rate limits and cooldowns to rate limited with their wait`() {
+        val limited = PaperSourceService.SourceRateLimitedException(retryAfterMillis = 4_000).toFailure("a")
+        val cooling = SourceCooldownException(remainingMillis = 12_000).toFailure("b")
+        val unavailable = PaperSourceService.SourceUnavailableException("offline").toFailure("c")
+
+        assertEquals(ExtensionFailureCode.RATE_LIMITED to 4_000L, limited.code to limited.retryAfterMillis)
+        assertEquals(ExtensionFailureCode.RATE_LIMITED to 12_000L, cooling.code to cooling.retryAfterMillis)
+        assertEquals(ExtensionFailureCode.UNAVAILABLE, unavailable.code)
     }
 
     @Test
