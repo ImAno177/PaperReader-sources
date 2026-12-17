@@ -95,6 +95,17 @@ class SourceRateLimitPolicyTest {
     }
 
     @Test
+    fun `service failures map rate limits and cooldowns to rate limited with their wait`() {
+        val limited = PaperSourceService.SourceRateLimitedException(retryAfterMillis = 4_000).toFailure("a")
+        val cooling = SourceCooldownException(remainingMillis = 12_000).toFailure("b")
+        val unavailable = PaperSourceService.SourceUnavailableException("offline").toFailure("c")
+
+        assertEquals(ExtensionFailureCode.RATE_LIMITED to 4_000L, limited.code to limited.retryAfterMillis)
+        assertEquals(ExtensionFailureCode.RATE_LIMITED to 12_000L, cooling.code to cooling.retryAfterMillis)
+        assertEquals(ExtensionFailureCode.UNAVAILABLE, unavailable.code)
+    }
+
+    @Test
     fun `service instances of one provider share a gate`() {
         val first = sourceRequestGate("gate-test", minimumIntervalMillis = 3_000, backoffBaseMillis = 15_000)
         val second = sourceRequestGate("gate-test", minimumIntervalMillis = 3_000, backoffBaseMillis = 15_000)

@@ -8,6 +8,13 @@ import org.junit.Test
 
 class ArxivServiceTest {
     @Test
+    fun `the abstract-page fallback waits out a first rate-limit cooldown within the host timeout`() {
+        assertTrue(ArxivService.FALLBACK_MAX_WAIT_MILLIS >= ArxivService.RATE_LIMIT_BACKOFF_BASE_MILLIS)
+        assertTrue(ArxivService.FALLBACK_MAX_WAIT_MILLIS < 2 * ArxivService.RATE_LIMIT_BACKOFF_BASE_MILLIS)
+        assertTrue(ArxivService.FALLBACK_MAX_WAIT_MILLIS < ArxivService.HOST_REQUEST_TIMEOUT_MILLIS)
+    }
+
+    @Test
     fun `natural language search preserves the phrase as a title query`() {
         val query = ArxivService.buildSearchQuery(
             query = "attention is all you need",

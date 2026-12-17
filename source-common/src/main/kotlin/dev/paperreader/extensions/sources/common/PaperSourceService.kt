@@ -123,7 +123,7 @@ abstract class PaperSourceService : Service() {
         rawUrl: String,
         accept: String = "application/json",
         maximumBytes: Long = MAX_RESPONSE_BYTES.toLong(),
-        maxCooldownWaitMillis: Long = 10_000L,
+        maxCooldownWaitMillis: Long = DEFAULT_SOURCE_MAX_WAIT_MILLIS,
     ): String {
         require(maximumBytes in 1..MAX_READABLE_DOCUMENT_BYTES)
         return requestGate.withTurn(maxCooldownWaitMillis) {
@@ -316,34 +316,6 @@ abstract class PaperSourceService : Service() {
         ) { "PaperReader signer is not trusted" }
     }
 
-    private fun Exception.toFailure(requestId: String): ExtensionFailure = when (this) {
-        is SourceRateLimitedException -> ExtensionFailure(
-            requestId,
-            ExtensionFailureCode.RATE_LIMITED,
-            "Provider rate limited the request",
-            retryAfterMillis,
-        )
-        is SourceCooldownException -> toFailure(requestId)
-        is SourceUnavailableException -> ExtensionFailure(
-            requestId,
-            ExtensionFailureCode.UNAVAILABLE,
-            safeMessage("Provider is unavailable"),
-        )
-        is IllegalArgumentException -> ExtensionFailure(
-            requestId,
-            ExtensionFailureCode.INVALID_RESPONSE,
-            safeMessage("Provider returned an invalid response"),
-        )
-        else -> ExtensionFailure(
-            requestId,
-            ExtensionFailureCode.UNAVAILABLE,
-            safeMessage("Provider is unavailable"),
-        )
-    }
-
-    private fun Exception.safeMessage(fallback: String): String =
-        message?.trim()?.take(512)?.takeIf(String::isNotBlank) ?: fallback
-
     private fun parseRetryAfter(value: String?): Long? {
         value ?: return null
         value.toLongOrNull()?.let { return it.coerceAtLeast(0).times(1_000) }
@@ -356,8 +328,8 @@ abstract class PaperSourceService : Service() {
     private fun String.hexToBytes(): ByteArray = chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
     protected class SourceNotFoundException : RuntimeException()
-    protected class SourceRateLimitedException(val retryAfterMillis: Long?) : RuntimeException()
-    protected class SourceUnavailableException(message: String) : RuntimeException(message)
+    class SourceRateLimitedException(val retryAfterMillis: Long?) : RuntimeException()
+    class SourceUnavailableException(message: String) : RuntimeException(message)
 
     private companion object {
         const val HOST_PACKAGE = "dev.paperreader.app"
@@ -384,6 +356,7 @@ data class SourceReadableDocumentPayload(
         .joinToString("") { "%02x".format(it) }
 }
 
+internal const val DEFAULT_SOURCE_MAX_WAIT_MILLIS = 10_000L
 private const val MAX_SOURCE_READABLE_DOCUMENT_BYTES = 4L * 1024L * 1024L
 
 internal fun buildSourceUserAgent(providerId: String, versionName: String?): String {
@@ -422,7 +395,7 @@ internal class SourceRequestGate(
         require(minimumIntervalMillis >= 0)
     }
 
-    suspend fun <T> withTurn(maxWaitMillis: Long = DEFAULT_MAX_WAIT_MILLIS, block: suspend () -> T): T = mutex.withLock {
+    suspend fun <T> withTurn(maxWaitMillis: Long = DEFAULT_SOURCE_MAX_WAIT_MILLIS, block: suspend () -> T): T = mutex.withLock {
         val waitMillis = nextRequestAtMillis - now()
         if (waitMillis > maxWaitMillis) throw SourceCooldownException(waitMillis)
         if (waitMillis > 0) delay(waitMillis)
@@ -441,18 +414,43 @@ internal class SourceRequestGate(
     private companion object {
         const val MIN_RATE_LIMIT_DELAY_MILLIS = 1_000L
         const val MAX_RATE_LIMIT_BACKOFF_MILLIS = 5 * 60_000L
-        const val DEFAULT_MAX_WAIT_MILLIS = 10_000L
     }
 }
 
-internal class SourceCooldownException(val remainingMillis: Long) : RuntimeException() {
-    fun toFailure(requestId: String) = ExtensionFailure(
+internal class SourceCooldownException(val remainingMillis: Long) : RuntimeException()
+
+internal fun Exception.toFailure(requestId: String): ExtensionFailure = when (this) {
+    is PaperSourceService.SourceRateLimitedException -> ExtensionFailure(
+        requestId,
+        ExtensionFailureCode.RATE_LIMITED,
+        "Provider rate limited the request",
+        retryAfterMillis,
+    )
+    is SourceCooldownException -> ExtensionFailure(
         requestId,
         ExtensionFailureCode.RATE_LIMITED,
         "Provider is cooling down after a rate limit",
         remainingMillis,
     )
+    is PaperSourceService.SourceUnavailableException -> ExtensionFailure(
+        requestId,
+        ExtensionFailureCode.UNAVAILABLE,
+        safeMessage("Provider is unavailable"),
+    )
+    is IllegalArgumentException -> ExtensionFailure(
+        requestId,
+        ExtensionFailureCode.INVALID_RESPONSE,
+        safeMessage("Provider returned an invalid response"),
+    )
+    else -> ExtensionFailure(
+        requestId,
+        ExtensionFailureCode.UNAVAILABLE,
+        safeMessage("Provider is unavailable"),
+    )
 }
+
+internal fun Exception.safeMessage(fallback: String): String =
+    message?.trim()?.take(512)?.takeIf(String::isNotBlank) ?: fallback
 
 /** Exponential cooldown used when a provider omits Retry-After (common for shared API quotas). */
 internal class SourceRateLimitPolicy(
