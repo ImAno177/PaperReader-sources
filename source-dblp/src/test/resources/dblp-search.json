@@ -1,0 +1,26 @@
+{
+"result":{
+"query":"relational* model* of data* codd*",
+"status":{"@code":"200","text":"OK"},
+"time":{"@unit":"msecs","text":"74.57"},
+"hits":{
+"@total":"6",
+"@computed":"6",
+"@sent":"2",
+"@first":"0",
+"hit":[{
+"@score":"7",
+"@id":"8086093",
+"info":{"authors":{"author":{"@pid":"c/EFCodd","text":"E. F. Codd"}},"title":"A Relational Model of Data for Large Shared Data Banks (Reprint).","venue":"Software Pioneers","pages":"263-294","year":"2002","type":"Parts in Books or Collections","access":"closed","key":"books/sp/02/Codd02","doi":"10.1007/978-3-642-59412-0_16","ee":"https://doi.org/10.1007/978-3-642-59412-0_16","url":"https://dblp.org/rec/books/sp/02/Codd02"},
+"url":"URL#8086093"
+},
+{
+"@score":"7",
+"@id":"8843986",
+"info":{"authors":{"author":{"@pid":"c/EFCodd","text":"E. F. Codd"}},"title":"A Relational Model of Data for Large Shared Data Banks (Reprint).","venue":"Commun. ACM","volume":"26","number":"1","pages":"64-69","year":"1983","type":"Journal Articles","access":"closed","key":"journals/cacm/Codd83","doi":"10.1145/357980.358007","ee":"https://doi.org/10.1145/357980.358007","url":"https://dblp.org/rec/journals/cacm/Codd83"},
+"url":"URL#8843986"
+}
+]
+}
+}
+}
