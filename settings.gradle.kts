@@ -15,4 +15,4 @@ val sdkDir = file(sdkPath)
 if (sdkDir.resolve("extension-api").isDirectory) {
     includeBuild(sdkDir) { dependencySubstitution { substitute(module("dev.paperreader:extension-api")).using(project(":extension-api")) } }
 }
-include(":source-common", ":source-semanticscholar", ":source-crossref", ":source-arxiv", ":source-europepmc")
+include(":source-common", ":source-semanticscholar", ":source-crossref", ":source-arxiv", ":source-europepmc", ":source-openreview")

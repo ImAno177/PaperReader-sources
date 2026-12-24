@@ -66,6 +66,18 @@ SOURCES = (
         "sourceIdentifierTypes": ["doi", "pmid", "pmcid"],
         "sourceSupportedSorts": ["relevance", "newest"],
     },
+    {
+        "module": "source-openreview",
+        "packageName": "dev.paperreader.extensions.sources.openreview",
+        "serviceClassName": "dev.paperreader.extensions.sources.openreview.OpenReviewService",
+        "displayName": "OpenReview",
+        "providerId": "openreview",
+        "minimumRequestIntervalMillis": 3000,
+        "sourceCapabilities": ["search", "pdf_link"],
+        "sourceRoles": ["content_source"],
+        "sourceIdentifierTypes": [],
+        "sourceSupportedSorts": ["relevance"],
+    },
 )
 
 
