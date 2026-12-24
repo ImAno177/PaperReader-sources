@@ -1,0 +1,38 @@
+{
+  "created": "2012-07-31T00:00:00+00:00",
+  "id": 1124337,
+  "links": {"self": "https://inspirehep.net/api/literature/1124337"},
+  "metadata": {
+    "control_number": 1124337,
+    "titles": [
+      {"title": "Observation of a new particle in the search for the Standard Model Higgs boson with the ATLAS detector at the LHC"},
+      {"source": "arXiv", "title": "Observation of a new particle in the search for the Standard Model Higgs boson with the ATLAS detector at the LHC"}
+    ],
+    "abstracts": [
+      {"source": "Elsevier", "value": "Publisher abstract text that must not be shown."},
+      {"source": "arXiv", "value": "Arxiv abstract text."}
+    ],
+    "authors": [
+      {"full_name": "Aad, Georges", "emails": ["fixture@example.invalid"]},
+      {"full_name": "Abbott, Brad"}
+    ],
+    "inspire_categories": [{"term": "Experiment-HEP"}],
+    "arxiv_eprints": [{"value": "1207.7214", "categories": ["hep-ex"]}],
+    "dois": [{"value": "10.1016/j.physletb.2012.08.020"}],
+    "keywords": [
+      {"schema": "INSPIRE", "value": "Higgs particle: mass: measured"},
+      {"source": "author", "value": "Higgs boson"},
+      {"source": "Elsevier", "value": "publisher keyword"}
+    ],
+    "citation_count": 18186,
+    "earliest_date": "2012-07",
+    "publication_info": [{"year": 2012, "journal_title": "Phys.Lett.B"}],
+    "documents": [
+      {"url": "https://arxiv.org/pdf/1207.7214", "fulltext": true, "hidden": false,
+       "license": {"license": "arXiv nonexclusive-distrib 1.0", "url": "http://arxiv.org/licenses/nonexclusive-distrib/1.0/"}},
+      {"url": "https://inspirehep.net/files/hidden-copy", "fulltext": true, "hidden": true},
+      {"url": "http://insecure.example.invalid/paper.pdf", "fulltext": true, "hidden": false},
+      {"url": "https://inspirehep.net/files/figure-only", "fulltext": false, "hidden": false}
+    ]
+  }
+}

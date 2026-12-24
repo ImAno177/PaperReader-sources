@@ -1,0 +1,11 @@
+{
+  "hits": {
+    "total": 3,
+    "hits": [
+      {"id": 1124337, "metadata": {"control_number": 1124337, "titles": [{"title": "First matching paper"}], "arxiv_eprints": [{"value": "1207.7214"}]}},
+      {"id": 2, "metadata": {"control_number": "not-a-number", "titles": [{"title": "Bad identifier"}]}},
+      {"id": 3, "metadata": {"control_number": 3, "titles": "wrong shape"}}
+    ]
+  },
+  "links": {"self": "https://inspirehep.net/api/literature?q=higgs"}
+}

@@ -1,0 +1,14 @@
+{
+  "created": "2012-07-31T00:00:00+00:00",
+  "id": 1124337,
+  "metadata": {
+    "control_number": 1124337,
+    "references": [
+      {"record": {"$ref": "https://inspirehep.net/api/literature/4328"}},
+      {"reference": {"title": {"title": "Reference without an INSPIRE record"}}},
+      {"record": {"$ref": "https://inspirehep.net/api/literature/4328"}},
+      {"record": {"$ref": "https://evil.example.invalid/api/literature/99"}},
+      {"record": {"$ref": "https://inspirehep.net/api/literature/1124337"}}
+    ]
+  }
+}

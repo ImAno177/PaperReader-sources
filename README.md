@@ -56,6 +56,7 @@ same-document assets on a separate lane.
 | OpenAlex | Content source | DOI/PMID and OpenAlex ID lookup, first-page relevance search, and open-access PDF manifestations; runs without an API key on OpenAlex's shared keyless budget, and paging past the first page needs a free key (not yet supported) |
 | dblp | Search engine | Computer science bibliography discovery and dblp key details; electronic-edition links are unlicensed manifestations |
 | OpenReview | Content source | Free-text search over OpenReview articles, with the article's PDF link and license as the API returns them |
+| INSPIRE-HEP | Content source | High-energy physics discovery, DOI and arXiv lookup, references and citing papers, and open full-text manifestations with the license the API returns |
 
 The host can use arXiv and Europe PMC as authoritative discovery fallbacks when they advertise the
 matching capability. Crossref is not a fuzzy search provider.
@@ -172,7 +173,8 @@ Provider behavior follows the official [Semantic Scholar](https://www.semanticsc
 [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/),
 [arXiv](https://info.arxiv.org/help/api/user-manual.html), and
 [Europe PMC](https://europepmc.org/RestfulWebService), and
-[OpenAlex](https://docs.openalex.org) APIs. The OpenReview source uses the
+[OpenAlex](https://docs.openalex.org) APIs. The INSPIRE-HEP source uses the
+[INSPIRE-HEP REST API](https://github.com/inspirehep/rest-api-doc). The OpenReview source uses the
 [OpenReview API v2](https://docs.openreview.net/reference/api-v2). The dblp source uses the
 [dblp search and record API](https://dblp.org/faq/How+to+use+the+dblp+search+API.html) on the dedicated
 [api.dblp.org](https://blog.dblp.org/2026/12/16/introducing-our-new-dedicated-home-for-automated-api-access-to-dblp/)
