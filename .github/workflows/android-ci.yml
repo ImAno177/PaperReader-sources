@@ -167,24 +167,32 @@ jobs:
     permissions:
       contents: read
       security-events: write
+    env:
+      SEMGREP_IMAGE: semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
-      - name: Install pinned Semgrep
-        run: python3 -m pip install --disable-pip-version-check semgrep==1.190.0
       - name: Test project rules
         run: |
           set -o pipefail
-          semgrep --test --metrics=off --config .semgrep/rules .semgrep/tests 2>&1 | tee semgrep-test.log
+          docker run --rm --entrypoint semgrep \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e 'GIT_CONFIG_VALUE_0=*' \
+            -v "$GITHUB_WORKSPACE:/src" -w /src "$SEMGREP_IMAGE" \
+            --test --metrics=off --config .semgrep/rules .semgrep/tests 2>&1 | tee semgrep-test.log
           if grep -q "No unit tests found" semgrep-test.log; then
             echo "::error::semgrep --test found no tests for .semgrep/rules and .semgrep/tests"
             exit 1
           fi
       - name: Scan with Semgrep
         run: >-
-          semgrep scan
+          docker run --rm --entrypoint semgrep
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e 'GIT_CONFIG_VALUE_0=*'
+          -v "$GITHUB_WORKSPACE:/src" -w /src "$SEMGREP_IMAGE"
+          scan
           --metrics=off
           --verbose
           --config .semgrep/rules/paperreader.yml
