@@ -161,12 +161,79 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  secret-scan:
+  semgrep:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      SEMGREP_IMAGE: semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { fetch-depth: 0 }
-      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Test project rules
+        run: |
+          set -o pipefail
+          docker run --rm --entrypoint semgrep \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e 'GIT_CONFIG_VALUE_0=*' \
+            -v "$GITHUB_WORKSPACE:/src" -w /src "$SEMGREP_IMAGE" \
+            --test --metrics=off --config .semgrep/rules .semgrep/tests 2>&1 | tee semgrep-test.log
+          if grep -q "No unit tests found" semgrep-test.log; then
+            echo "::error::semgrep --test found no tests for .semgrep/rules and .semgrep/tests"
+            exit 1
+          fi
+      - name: Scan with Semgrep
+        run: >-
+          docker run --rm --entrypoint semgrep
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e 'GIT_CONFIG_VALUE_0=*'
+          -v "$GITHUB_WORKSPACE:/src" -w /src "$SEMGREP_IMAGE"
+          scan
+          --metrics=off
+          --verbose
+          --config .semgrep/rules/paperreader.yml
+          --config p/kotlin
+          --config p/java
+          --config p/secrets
+          --config p/github-actions
+          --exclude .semgrep
+          --exclude "**/build"
+          --severity ERROR
+          --error
+          --sarif
+          --output semgrep.sarif
+          .
+      - name: Summarize Semgrep findings
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import collections
+          import json
+          import pathlib
+
+          path = pathlib.Path("semgrep.sarif")
+          if not path.exists():
+              raise SystemExit("semgrep.sarif was not written")
+          runs = json.loads(path.read_text(encoding="utf-8")).get("runs", [])
+          results = [result for run in runs for result in run.get("results", [])]
+          active = [result for result in results if not result.get("suppressions")]
+          suppressed = [result for result in results if result.get("suppressions")]
+          counts = collections.Counter(result.get("ruleId", "unknown") for result in active)
+          for rule, count in sorted(counts.items()):
+              print(f"{count:5d}  {rule}")
+          print(f"active findings: {len(active)}")
+          for result in suppressed:
+              location = result["locations"][0]["physicalLocation"]
+              print(f"suppressed  {result.get('ruleId')}  {location['artifactLocation']['uri']}:{location['region']['startLine']}")
+          PY
+      - name: Upload Semgrep SARIF
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
