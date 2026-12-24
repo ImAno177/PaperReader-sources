@@ -154,7 +154,7 @@ class RegistryContractTest(unittest.TestCase):
 
     def test_manifest_descriptors_and_registry_metadata_are_identical(self) -> None:
         self.assertEqual(2, EXTENSION_API_VERSION)
-        self.assertEqual(6, len(SOURCES))
+        self.assertEqual(7, len(SOURCES))
         enum_types = {
             "sourceCapabilities": ("capabilities", "SourceCapability"),
             "sourceRoles": ("roles", "SourceRole"),
