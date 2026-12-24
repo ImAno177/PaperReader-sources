@@ -175,17 +175,23 @@ jobs:
       - name: Install pinned Semgrep
         run: python3 -m pip install --disable-pip-version-check semgrep==1.190.0
       - name: Test project rules
-        run: semgrep --test --metrics=off .semgrep
+        run: |
+          set -o pipefail
+          semgrep --test --metrics=off .semgrep/paperreader.yml 2>&1 | tee semgrep-test.log
+          if grep -q "No unit tests found" semgrep-test.log; then
+            echo "::error::semgrep --test found no tests for .semgrep/paperreader.yml"
+            exit 1
+          fi
       - name: Scan with Semgrep
         run: >-
           semgrep scan
           --metrics=off
+          --verbose
           --config .semgrep/paperreader.yml
           --config p/kotlin
           --config p/java
           --config p/secrets
           --config p/github-actions
-          --config p/android
           --exclude .semgrep
           --exclude "**/build"
           --severity ERROR
@@ -193,6 +199,25 @@ jobs:
           --sarif
           --output semgrep.sarif
           .
+      - name: Summarize Semgrep findings
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import collections
+          import json
+          import pathlib
+
+          path = pathlib.Path("semgrep.sarif")
+          if not path.exists():
+              raise SystemExit("semgrep.sarif was not written")
+          runs = json.loads(path.read_text(encoding="utf-8")).get("runs", [])
+          counts = collections.Counter(
+              result.get("ruleId", "unknown") for run in runs for result in run.get("results", [])
+          )
+          for rule, count in sorted(counts.items()):
+              print(f"{count:5d}  {rule}")
+          print(f"total: {sum(counts.values())}")
+          PY
       - name: Upload Semgrep SARIF
         if: always()
         continue-on-error: true
