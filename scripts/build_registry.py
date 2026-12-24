@@ -66,6 +66,18 @@ SOURCES = (
         "sourceIdentifierTypes": ["doi", "pmid", "pmcid"],
         "sourceSupportedSorts": ["relevance", "newest"],
     },
+    {
+        "module": "source-openalex",
+        "packageName": "dev.paperreader.extensions.sources.openalex",
+        "serviceClassName": "dev.paperreader.extensions.sources.openalex.OpenAlexService",
+        "displayName": "OpenAlex",
+        "providerId": "openalex",
+        "minimumRequestIntervalMillis": 1000,
+        "sourceCapabilities": ["search", "details"],
+        "sourceRoles": ["content_source"],
+        "sourceIdentifierTypes": ["doi", "pmid"],
+        "sourceSupportedSorts": ["relevance"],
+    },
 )
 
 
