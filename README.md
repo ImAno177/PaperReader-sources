@@ -53,6 +53,7 @@ same-document assets on a separate lane.
 | Crossref | Metadata engine | Exact normalized DOI metadata enrichment only |
 | arXiv | Content source | Phrase-aware discovery, metadata, exact identifier/version lookup, landing pages, PDF manifestations, and the opt-in readable_document capability |
 | Europe PMC | Content source | Biomedical discovery, DOI/PMID/PMCID lookup, and licensed open-access manifestations |
+| OpenAlex | Content source | DOI/PMID and OpenAlex ID lookup, first-page relevance search, and open-access PDF manifestations; runs without an API key on OpenAlex's shared keyless budget, and paging past the first page needs a free key (not yet supported) |
 
 The host can use arXiv and Europe PMC as authoritative discovery fallbacks when they advertise the
 matching capability. Crossref is not a fuzzy search provider.
@@ -168,4 +169,5 @@ provider corrections, release questions, and focused contribution discussions.
 Provider behavior follows the official [Semantic Scholar](https://www.semanticscholar.org/product/api),
 [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/),
 [arXiv](https://info.arxiv.org/help/api/user-manual.html), and
-[Europe PMC](https://europepmc.org/RestfulWebService) APIs.
+[Europe PMC](https://europepmc.org/RestfulWebService), and
+[OpenAlex](https://docs.openalex.org) APIs.

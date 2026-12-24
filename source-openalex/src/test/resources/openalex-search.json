@@ -1,0 +1,42 @@
+{
+  "meta": {
+    "count": 1318375,
+    "page": 1,
+    "per_page": 5,
+    "next_cursor": "IlsxNjA5MzcyODAwMDAwLCAnaHR0cHM"
+  },
+  "results": [
+    null,
+    "not a work",
+    { "id": "https://openalex.org/W1", "title": "   " },
+    { "id": "https://openalex.org/Wx1", "title": "Malformed identifier" },
+    { "id": "https://openalex.org/W2", "title": 42 },
+    {
+      "id": "https://openalex.org/W3",
+      "title": "Second valid paper",
+      "doi": 7,
+      "publication_date": "2020/01/05",
+      "authorships": "not a list",
+      "ids": { "pmid": "not a pmid", "pmcid": null },
+      "abstract_inverted_index": null,
+      "locations": "not a list"
+    },
+    {
+      "id": "https://openalex.org/W4",
+      "title": "Third valid paper",
+      "doi": "https://doi.org/10.1000/Third.Paper",
+      "publication_date": "2021-06-30",
+      "authorships": [{ "author": { "display_name": "Ada Example" } }],
+      "ids": { "arxiv": "https://arxiv.org/abs/hep-th/9901001" },
+      "locations": [
+        {
+          "is_oa": true,
+          "pdf_url": "https://example.org/third.pdf",
+          "landing_page_url": "https://example.org/third",
+          "license": "cc-by-nc",
+          "version": "submittedVersion"
+        }
+      ]
+    }
+  ]
+}
