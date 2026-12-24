@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "dblp record keys such as journals/cacm/Codd70 in test fixtures match generic-api-key"
+paths = [
+  '''^source-dblp/src/test/resources/dblp-record\.xml$''',
+  '''^source-dblp/src/test/resources/dblp-search\.json$''',
+]

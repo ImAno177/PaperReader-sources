@@ -286,20 +286,10 @@ jobs:
       - name: Build v2 signed store index
         run: |
           mkdir -p dist
-          declare -A PACKAGES=(
-            [source-semanticscholar]=dev.paperreader.extensions.sources.semanticscholar
-            [source-crossref]=dev.paperreader.extensions.sources.crossref
-            [source-arxiv]=dev.paperreader.extensions.sources.arxiv
-            [source-europepmc]=dev.paperreader.extensions.sources.europepmc
-          )
-          declare -A SERVICES=(
-            [source-semanticscholar]=dev.paperreader.extensions.sources.semanticscholar.SemanticScholarService
-            [source-crossref]=dev.paperreader.extensions.sources.crossref.CrossrefService
-            [source-arxiv]=dev.paperreader.extensions.sources.arxiv.ArxivService
-            [source-europepmc]=dev.paperreader.extensions.sources.europepmc.EuropePmcService
-          )
           SIGNER=""
-          for module in source-semanticscholar source-crossref source-arxiv source-europepmc; do
+          python3 -c 'import sys; sys.path.insert(0, "scripts"); from build_registry import SOURCES; print("\n".join(" ".join((s["module"], s["packageName"], s["serviceClassName"])) for s in SOURCES))' > "$RUNNER_TEMP/sources.txt"
+          test -s "$RUNNER_TEMP/sources.txt"
+          while read -r module package service <&3; do
             cp "$module/build/outputs/apk/release/$module-release.apk" "dist/$module.apk"
             APK="dist/$module.apk"
             "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify --verbose --print-certs "$APK"
@@ -307,11 +297,11 @@ jobs:
             test ${#APK_SIGNER} -eq 64
             if [ -z "$SIGNER" ]; then SIGNER="$APK_SIGNER"; else test "$APK_SIGNER" = "$SIGNER"; fi
             BADGING=$("$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/aapt" dump badging "$APK")
-            printf '%s\n' "$BADGING" | grep -Fq "package: name='${PACKAGES[$module]}'"
+            printf '%s\n' "$BADGING" | grep -Fq "package: name='$package'"
             MANIFEST=$("$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/aapt" dump xmltree "$APK" AndroidManifest.xml)
-            printf '%s\n' "$MANIFEST" | grep -Fq "${SERVICES[$module]}"
+            printf '%s\n' "$MANIFEST" | grep -Fq "$service"
             printf '%s\n' "$MANIFEST" | grep -Fq "dev.paperreader.extensions.api.action.PAPER_SOURCE"
-          done
+          done 3< "$RUNNER_TEMP/sources.txt"
           python3 scripts/build_registry.py \
             --root . \
             --version-name "$VERSION_NAME" \
@@ -332,11 +322,9 @@ jobs:
         run: |
           git fetch origin main
           python3 scripts/check_release_version.py "$VERSION_CODE" --expected-commit "$GITHUB_SHA"
+          mapfile -t SOURCE_APKS < <(cut -d' ' -f1 "$RUNNER_TEMP/sources.txt" | sed 's|^|dist/|; s|$|.apk|')
           gh release create "v$VERSION_NAME" \
-            dist/source-semanticscholar.apk \
-            dist/source-crossref.apk \
-            dist/source-arxiv.apk \
-            dist/source-europepmc.apk \
+            "${SOURCE_APKS[@]}" \
             dist/index.signed.json \
             "dist/paperreader-sources-$VERSION_NAME.spdx.json" \
             --title "PaperReader sources v$VERSION_NAME" \

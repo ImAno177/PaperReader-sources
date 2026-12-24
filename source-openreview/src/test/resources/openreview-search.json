@@ -1,0 +1,57 @@
+{
+  "count": 6,
+  "notes": [
+    {
+      "id": "aBcDeFgHiJ",
+      "forum": "aBcDeFgHiJ",
+      "number": 101,
+      "license": "CC BY 4.0",
+      "content": {
+        "title": { "value": "Example retrieval paper" },
+        "abstract": { "value": "An abstract about retrieval." },
+        "authors": { "value": ["Ada Example", 42, "  ", "Grace Sample"] },
+        "authorids": { "value": ["~Ada_Example1", "ada@example.invalid"] },
+        "venue": { "value": "Example Conference 2030" },
+        "venueid": { "value": "Example.org/2030/Conference" },
+        "pdf": { "value": "/pdf/0123456789abcdef0123456789abcdef01234567.pdf" },
+        "_bibtex": { "value": "@inproceedings{example}" }
+      }
+    },
+    {
+      "id": "kLmNoPqRsT",
+      "forum": "aBcDeFgHiJ",
+      "replyto": "aBcDeFgHiJ",
+      "content": {
+        "title": { "value": "Reply without a venue id" },
+        "comment": { "value": "A review text that must not be shipped." }
+      }
+    },
+    {
+      "id": "uVwXyZ0123",
+      "forum": "uVwXyZ0123",
+      "content": {
+        "title": { "value": 7 },
+        "venueid": { "value": "Example.org/2030/Workshop" }
+      }
+    },
+    {
+      "id": "Ab12Cd34Ef",
+      "forum": "Ab12Cd34Ef",
+      "content": {
+        "title": { "value": "Remote PDF is not mapped" },
+        "venueid": { "value": "Example.org/2030/Workshop" },
+        "pdf": { "value": "https://evil.example/paper.pdf" }
+      }
+    },
+    {
+      "id": "Gh56Ij78Kl",
+      "forum": "Gh56Ij78Kl",
+      "content": {
+        "title": { "value": "Traversal path is not mapped" },
+        "venueid": { "value": "Example.org/2030/Workshop" },
+        "pdf": { "value": "/pdf/../../secret.pdf" }
+      }
+    },
+    "not an object"
+  ]
+}

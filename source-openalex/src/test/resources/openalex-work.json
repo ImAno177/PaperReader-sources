@@ -1,0 +1,102 @@
+{
+  "id": "https://openalex.org/W2741809807",
+  "doi": "https://doi.org/10.7717/PeerJ.4375",
+  "title": "The state of OA: a large-scale analysis of open access articles",
+  "display_name": "The state of OA: a large-scale analysis of open access articles",
+  "publication_year": 2018,
+  "publication_date": "2018-02-13",
+  "authorships": [
+    {
+      "author_position": "first",
+      "author": { "id": "https://openalex.org/A5048491430", "display_name": "Heather A. Piwowar" },
+      "raw_author_name": "Heather Piwowar"
+    },
+    {
+      "author_position": "last",
+      "author": { "id": "https://openalex.org/A5000000001", "display_name": null },
+      "raw_author_name": "Jason Priem"
+    },
+    "not an authorship object",
+    {
+      "author": { "display_name": "   " }
+    }
+  ],
+  "ids": {
+    "openalex": "https://openalex.org/W2741809807",
+    "doi": "https://doi.org/10.7717/peerj.4375",
+    "mag": "2741809807",
+    "pmid": "https://pubmed.ncbi.nlm.nih.gov/29456894",
+    "pmcid": "https://www.ncbi.nlm.nih.gov/pmc/articles/5815332",
+    "arxiv": "https://arxiv.org/abs/1706.03762"
+  },
+  "abstract_inverted_index": {
+    "cited": [7],
+    "Open": [0],
+    "access": [1],
+    "papers": [2],
+    "are": [3],
+    "widely": [4],
+    "read": [5],
+    "and": [6],
+    "outside": [100000000]
+  },
+  "locations": [
+    {
+      "is_oa": true,
+      "landing_page_url": "https://journals.example.org/article/1",
+      "pdf_url": "https://journals.example.org/article/1.pdf",
+      "license": "cc-by",
+      "version": "publishedVersion"
+    },
+    {
+      "is_oa": true,
+      "landing_page_url": "https://repo.example.edu/handle/1",
+      "pdf_url": "https://repo.example.edu/handle/1/paper.pdf",
+      "license": null,
+      "version": "acceptedVersion"
+    },
+    {
+      "is_oa": true,
+      "landing_page_url": "https://arxiv.org/abs/1706.03762",
+      "pdf_url": "https://arxiv.org/pdf/1706.03762",
+      "license": "CC BY-NC-SA 4.0 (as provided)",
+      "version": "submittedVersion"
+    },
+    {
+      "is_oa": true,
+      "landing_page_url": "http://insecure.example.org/x",
+      "pdf_url": "http://insecure.example.org/x.pdf",
+      "license": "cc0",
+      "version": "publishedVersion"
+    },
+    {
+      "is_oa": false,
+      "landing_page_url": "https://closed.example.org/",
+      "pdf_url": "https://closed.example.org/paper.pdf",
+      "license": null,
+      "version": "publishedVersion"
+    },
+    {
+      "is_oa": true,
+      "landing_page_url": null,
+      "pdf_url": "https://other.example.org/p.pdf",
+      "license": "other-oa",
+      "version": "updatedVersion"
+    },
+    {
+      "is_oa": true,
+      "landing_page_url": null,
+      "pdf_url": null,
+      "license": "cc-by",
+      "version": "publishedVersion"
+    },
+    {
+      "is_oa": true,
+      "landing_page_url": "javascript:alert(1)",
+      "pdf_url": "https://unique.example.org/x.pdf",
+      "license": null,
+      "version": "publishedVersion"
+    }
+  ],
+  "cited_by_count": 1
+}
