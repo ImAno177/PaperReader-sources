@@ -154,7 +154,6 @@ class RegistryContractTest(unittest.TestCase):
 
     def test_manifest_descriptors_and_registry_metadata_are_identical(self) -> None:
         self.assertEqual(2, EXTENSION_API_VERSION)
-        self.assertEqual(5, len(SOURCES))
         enum_types = {
             "sourceCapabilities": ("capabilities", "SourceCapability"),
             "sourceRoles": ("roles", "SourceRole"),
@@ -216,6 +215,20 @@ class RegistryContractTest(unittest.TestCase):
             self.assertEqual(registry["minimumRequestIntervalMillis"], interval, module)
             self.assertEqual(2, generated["minimumHostApi"], module)
             self.assertEqual(2, generated["maximumHostApi"], module)
+
+    def test_source_modules_are_unique_and_documented(self) -> None:
+        modules = [registry["module"] for registry in SOURCES]
+        self.assertEqual(len(modules), len(set(modules)))
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+        for registry in SOURCES:
+            display_name = registry["displayName"]
+            self.assertIn(f"| {display_name} |", readme, registry["module"])
+            self.assertRegex(
+                notices,
+                rf"(?<![\w-]){re.escape(display_name)}(?![\w-])",
+                registry["module"],
+            )
 
 
 class ReleaseVersionPreflightTest(unittest.TestCase):
