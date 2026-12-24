@@ -60,5 +60,5 @@ Taken from the changes in #43, #45, #46, and #47:
 5. After a license and terms review of the provider, add its entry to `THIRD_PARTY_NOTICES.md`.
 
 No `release.yml` edit is needed, because #44 publishes every module listed in `SOURCES`. No test
-edit is needed, because the contract test derives its checks from `SOURCES`. If a fixture trips the
-secret scanner, allow the narrow fixture path in `.gitleaks.toml`, as #46 did for dblp record keys.
+edit is needed, because the contract test derives its checks from `SOURCES`. The Semgrep job in
+`android-ci.yml` does not scan `src/test/`, so fixtures need no secret-scanner allowlist.
