@@ -177,7 +177,7 @@ jobs:
       - name: Test project rules
         run: |
           set -o pipefail
-          semgrep --test --metrics=off .semgrep/paperreader.yml 2>&1 | tee semgrep-test.log
+          semgrep --test --metrics=off --config .semgrep/paperreader.yml .semgrep 2>&1 | tee semgrep-test.log
           if grep -q "No unit tests found" semgrep-test.log; then
             echo "::error::semgrep --test found no tests for .semgrep/paperreader.yml"
             exit 1
