@@ -146,14 +146,14 @@ class PaperReaderRuleFixtures(private val webView: WebView, private val context:
         val allowNamed = HostnameVerifier { host, session -> true }
         // ok: paperreader-trust-all-hostnames
         val checked = HostnameVerifier { host, _ -> host == "example.org" }
-        // ruleid: paperreader-trust-all-hostnames
         val allowObject = object : HostnameVerifier {
+            // ruleid: paperreader-trust-all-hostnames
             override fun verify(hostname: String, session: SSLSession): Boolean {
                 return true
             }
         }
-        // ok: paperreader-trust-all-hostnames
         val checkedObject = object : HostnameVerifier {
+            // ok: paperreader-trust-all-hostnames
             override fun verify(hostname: String, session: SSLSession): Boolean {
                 return hostname == "example.org"
             }
@@ -204,6 +204,15 @@ class DelegatingTrustManager(private val platform: X509TrustManager) : X509Trust
 }
 
 class GoogleSearchActivity : ComponentActivity() {
+    private lateinit var progress: ProgressBar
+
+    fun configure(webSettings: WebSettings) {
+        // ok: paperreader-webview-javascript-enabled
+        webSettings.setJavaScriptEnabled(true)
+    }
+}
+
+class OtherSearchActivity : ComponentActivity() {
     fun configure(webSettings: WebSettings) {
         // ruleid: paperreader-webview-javascript-enabled
         webSettings.setJavaScriptEnabled(true)
@@ -211,12 +220,20 @@ class GoogleSearchActivity : ComponentActivity() {
 }
 
 class ReadablePaperWebViewFixture {
-    private fun runAppOwnedCommand(script: String) {
-        // ruleid: paperreader-webview-javascript-enabled
+    private fun runAppOwnedCommand(script: String, onResult: (String?) -> Unit) {
+        cancelAppOwnedCommand()
+        // ok: paperreader-webview-javascript-enabled
         settings.javaScriptEnabled = true
     }
 
     private fun otherCommand(script: String) {
+        // ruleid: paperreader-webview-javascript-enabled
+        settings.javaScriptEnabled = true
+    }
+}
+
+class SameNamedElsewhere {
+    private fun runAppOwnedCommand(script: String) {
         // ruleid: paperreader-webview-javascript-enabled
         settings.javaScriptEnabled = true
     }

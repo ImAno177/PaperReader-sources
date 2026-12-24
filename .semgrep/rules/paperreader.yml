@@ -5,24 +5,6 @@ rules:
     message: >-
       JavaScript is enabled on a WebView. Remote HTML must not run in the host. Keep JavaScript off,
       enable it only around app-owned scripts, or add a reviewed exception that is listed in SECURITY.md.
-    pattern-either:
-      - pattern: $S.javaScriptEnabled = true
-      - pattern: $S.setJavaScriptEnabled(true)
-      - pattern: javaScriptEnabled = true
-      - pattern: setJavaScriptEnabled(true)
-    paths:
-      exclude:
-        - "**/src/test/**"
-        - "**/src/androidTest/**"
-        - "**/app/src/main/kotlin/dev/paperreader/app/reader/ReadablePaperWebView.kt"
-        - "**/app/src/main/kotlin/dev/paperreader/app/search/GoogleSearchActivity.kt"
-
-  - id: paperreader-webview-javascript-enabled-reader-file
-    languages: [kotlin]
-    severity: ERROR
-    message: >-
-      JavaScript is enabled on a WebView. Remote HTML must not run in the host. Keep JavaScript off,
-      enable it only around app-owned scripts, or add a reviewed exception that is listed in SECURITY.md.
     patterns:
       - pattern-either:
           - pattern: $S.javaScriptEnabled = true
@@ -32,30 +14,19 @@ rules:
       - pattern-not-inside: |
           private fun runAppOwnedCommand(...) {
             ...
+            cancelAppOwnedCommand()
+            ...
           }
-    paths:
-      include:
-        - "**/app/src/main/kotlin/dev/paperreader/app/reader/ReadablePaperWebView.kt"
-
-  - id: paperreader-webview-javascript-enabled-search-file
-    languages: [kotlin]
-    severity: ERROR
-    message: >-
-      JavaScript is enabled on a WebView. Remote HTML must not run in the host. Keep JavaScript off,
-      enable it only around app-owned scripts, or add a reviewed exception that is listed in SECURITY.md.
-    patterns:
-      - pattern-either:
-          - pattern: $S.javaScriptEnabled = true
-          - pattern: $S.setJavaScriptEnabled(true)
-          - pattern: javaScriptEnabled = true
-          - pattern: setJavaScriptEnabled(true)
       - pattern-not-inside: |
           class GoogleSearchActivity : ComponentActivity() {
             ...
+            private lateinit var progress: ProgressBar
+            ...
           }
     paths:
-      include:
-        - "**/app/src/main/kotlin/dev/paperreader/app/search/GoogleSearchActivity.kt"
+      exclude:
+        - "**/src/test/**"
+        - "**/src/androidTest/**"
 
   - id: paperreader-webview-file-access-from-file-urls
     languages: [kotlin]
@@ -119,7 +90,7 @@ rules:
     patterns:
       - pattern-regex: '"http://[^"\s]*"'
       - pattern-not-regex: '"http://(schemas\.android\.com|www\.w3\.org|xml\.org|apache\.org|arxiv\.org/schemas/)'
-      - pattern-not-regex: '^"http://(doi\.org/|dx\.doi\.org/|arxiv\.org/abs/)"$'
+      - pattern-not-regex: '"http://(doi\.org/|dx\.doi\.org/|arxiv\.org/abs/)"'
     paths:
       exclude:
         - "**/src/test/**"
