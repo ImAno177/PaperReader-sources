@@ -28,6 +28,8 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
+internal typealias Fetch = suspend (String) -> JsonObject?
+
 class InspireService : PaperSourceService() {
     override val hostSignerSha256: String = BuildConfig.PAPERREADER_HOST_SIGNER_SHA256
     override val allowedHosts = setOf("inspirehep.net")
@@ -52,7 +54,7 @@ class InspireService : PaperSourceService() {
         val term = InspireService.searchTerm(request.query)
         val page = InspireService.pageOf(request.cursor)
         if (term == null || page == null || !InspireService.pageWithinWindow(page, request.limit)) {
-            return emptyPage(request.requestId)
+            return InspireService.emptyPage(request.requestId)
         }
         val root = fetchRoot(request.requestId, InspireService.literatureUrl(term, request.limit, page, sort, InspireService.SEARCH_FIELDS))
         return InspireService.searchPage(request.requestId, root, page, request.limit)
@@ -60,60 +62,20 @@ class InspireService : PaperSourceService() {
 
     override suspend fun getPaperSource(request: SourceGetPaperRequest): SourcePaperResponse {
         require(InspireService.isRecordId(request.providerRecordId)) { "INSPIRE record ID required" }
-        val root = fetchRoot(request.requestId, InspireService.recordUrl(request.providerRecordId, InspireService.SEARCH_FIELDS))
-        return SourcePaperResponse(request.requestId, root?.let { InspireService.record(it) })
+        val record = InspireService.detailRecord(request.providerRecordId, fetcher(request.requestId))
+        return SourcePaperResponse(request.requestId, record)
     }
 
     override suspend fun getRelatedPapersSource(request: SourceRelatedPapersRequest): SourceSearchPage {
-        val recid = resolveRecordId(request) ?: return emptyPage(request.requestId)
+        val fetch = fetcher(request.requestId)
+        val recid = InspireService.resolveRecordId(request, fetch) ?: return InspireService.emptyPage(request.requestId)
         return when (request.relation) {
-            SourcePaperRelation.REFERENCES -> referencesPage(request, recid)
-            SourcePaperRelation.CITATIONS -> citationsPage(request, recid)
+            SourcePaperRelation.REFERENCES -> InspireService.referencePage(request.requestId, recid, request.cursor, request.limit, fetch)
+            SourcePaperRelation.CITATIONS -> InspireService.citationPage(request.requestId, recid, request.cursor, request.limit, fetch)
         }
     }
 
-    private suspend fun referencesPage(request: SourceRelatedPapersRequest, recid: String): SourceSearchPage {
-        val offset = InspireService.offsetOf(request.cursor) ?: return emptyPage(request.requestId)
-        val root = fetchRoot(request.requestId, InspireService.recordUrl(recid, InspireService.REFERENCE_FIELDS))
-            ?: return emptyPage(request.requestId)
-        val ids = InspireService.referencedRecordIds(root)
-        if (offset >= ids.size) return emptyPage(request.requestId)
-        val slice = ids.subList(offset, minOf(ids.size, offset + request.limit))
-        val batch = fetchRoot(
-            request.requestId,
-            InspireService.literatureUrl(InspireService.recordBatchQuery(slice), slice.size, 1, null, InspireService.SEARCH_FIELDS),
-        )
-        val next = (offset + slice.size).takeIf { it < ids.size }?.toString()
-        return SourceSearchPage(request.requestId, InspireService.orderedRecords(slice, batch), next)
-    }
-
-    private suspend fun citationsPage(request: SourceRelatedPapersRequest, recid: String): SourceSearchPage {
-        val page = InspireService.pageOf(request.cursor)
-        if (page == null || !InspireService.pageWithinWindow(page, request.limit)) return emptyPage(request.requestId)
-        val root = fetchRoot(
-            request.requestId,
-            InspireService.literatureUrl("refersto:recid:$recid", request.limit, page, "mostrecent", InspireService.SEARCH_FIELDS),
-        )
-        return InspireService.searchPage(request.requestId, root, page, request.limit)
-    }
-
-    private suspend fun resolveRecordId(request: SourceRelatedPapersRequest): String? {
-        request.providerRecordId?.let { id ->
-            require(InspireService.isRecordId(id)) { "INSPIRE record ID required" }
-            return id
-        }
-        val identifier = request.identifier ?: return null
-        if (request.identifierType != SourceIdentifierType.DOI && request.identifierType != SourceIdentifierType.ARXIV) {
-            return null
-        }
-        val term = InspireService.searchTerm(identifier) ?: return null
-        val root = fetchRoot(request.requestId, InspireService.literatureUrl(term, 1, 1, null, InspireService.CONTROL_NUMBER_FIELDS))
-            ?: return null
-        return InspireService.hitsOf(root).firstNotNullOfOrNull { hit ->
-            val metadata = (hit as? JsonObject)?.get("metadata") as? JsonObject
-            metadata?.get("control_number")?.let { InspireService.intOf(it) }?.toString()?.takeIf { InspireService.isRecordId(it) }
-        }
-    }
+    private fun fetcher(requestId: String): Fetch = { url -> fetchRoot(requestId, url) }
 
     private suspend fun fetchRoot(requestId: String, url: String): JsonObject? = try {
         InspireService.parseRoot(get(requestId, url))
@@ -126,8 +88,6 @@ class InspireService : PaperSourceService() {
         SourceSearchSort.NEWEST -> "mostrecent"
         SourceSearchSort.OLDEST -> throw IllegalArgumentException("INSPIRE does not sort oldest first")
     }
-
-    private fun emptyPage(requestId: String) = SourceSearchPage(requestId, emptyList(), null)
 
     internal companion object {
         const val BASE = "https://inspirehep.net/api"
@@ -180,7 +140,47 @@ class InspireService : PaperSourceService() {
             return "$BASE/literature?" + parameters.joinToString("&") { (key, value) -> "$key=${encode(value)}" }
         }
 
-        fun recordUrl(recid: String, fields: String): String = "$BASE/literature/$recid?fields=${encode(fields)}"
+        fun recordLookupUrl(recid: String, fields: String): String = literatureUrl("recid:$recid", 1, 1, null, fields)
+
+        fun emptyPage(requestId: String) = SourceSearchPage(requestId, emptyList(), null)
+
+        suspend fun detailRecord(recid: String, fetch: Fetch): SourcePaperRecord? =
+            recordOf(fetch(recordLookupUrl(recid, SEARCH_FIELDS)))?.let { record(it) }
+
+        suspend fun referencePage(requestId: String, recid: String, cursor: String?, limit: Int, fetch: Fetch): SourceSearchPage {
+            val offset = offsetOf(cursor) ?: return emptyPage(requestId)
+            val parent = recordOf(fetch(recordLookupUrl(recid, REFERENCE_FIELDS))) ?: return emptyPage(requestId)
+            val ids = referencedRecordIds(parent)
+            if (offset >= ids.size) return emptyPage(requestId)
+            val slice = ids.subList(offset, minOf(ids.size, offset + limit))
+            val batch = fetch(literatureUrl(recordBatchQuery(slice), slice.size, 1, null, SEARCH_FIELDS))
+            val next = (offset + slice.size).takeIf { it < ids.size }?.toString()
+            return SourceSearchPage(requestId, orderedRecords(slice, batch), next)
+        }
+
+        suspend fun citationPage(requestId: String, recid: String, cursor: String?, limit: Int, fetch: Fetch): SourceSearchPage {
+            val page = pageOf(cursor)
+            if (page == null || !pageWithinWindow(page, limit)) return emptyPage(requestId)
+            val root = fetch(literatureUrl("refersto:recid:$recid", limit, page, "mostrecent", SEARCH_FIELDS))
+            return searchPage(requestId, root, page, limit)
+        }
+
+        suspend fun resolveRecordId(request: SourceRelatedPapersRequest, fetch: Fetch): String? {
+            request.providerRecordId?.let { id ->
+                require(isRecordId(id)) { "INSPIRE record ID required" }
+                return id
+            }
+            val identifier = request.identifier ?: return null
+            if (request.identifierType != SourceIdentifierType.DOI && request.identifierType != SourceIdentifierType.ARXIV) {
+                return null
+            }
+            val term = searchTerm(identifier) ?: return null
+            val root = fetch(literatureUrl(term, 1, 1, null, CONTROL_NUMBER_FIELDS)) ?: return null
+            return hitsOf(root).firstNotNullOfOrNull { hit ->
+                val metadata = (hit as? JsonObject)?.get("metadata") as? JsonObject
+                metadata?.get("control_number")?.let { intOf(it) }?.toString()?.takeIf { isRecordId(it) }
+            }
+        }
 
         fun recordBatchQuery(ids: List<String>): String = ids.joinToString(" or ") { "recid:$it" }
 
@@ -241,6 +241,8 @@ class InspireService : PaperSourceService() {
             }
             return runCatching { LocalDate.parse(full).toString() }.getOrNull()
         }
+
+        private fun recordOf(root: JsonObject?): JsonObject? = hitsOf(root).firstOrNull() as? JsonObject
 
         private fun hitsOf(root: JsonObject?): List<JsonElement> =
             ((root?.get("hits") as? JsonObject)?.get("hits") as? JsonArray).orEmpty()

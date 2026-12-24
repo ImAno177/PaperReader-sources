@@ -7,6 +7,12 @@ import java.net.URLDecoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import dev.paperreader.extensions.api.SourceIdentifierType
+import dev.paperreader.extensions.api.SourcePaperRelation
+import dev.paperreader.extensions.api.SourceRelatedPapersRequest
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -293,6 +299,146 @@ class InspireServiceTest {
         assertThrows(IllegalArgumentException::class.java) { InspireService.parseRoot("[]") }
     }
 
+    @Test
+    fun `details use the search endpoint and never the single record path`() {
+        val requested = mutableListOf<String>()
+        val fetch = recording(requested) { root("""{"hits":{"total":1,"hits":[${resource("inspire-record.json")}]}}""") }
+
+        val record = requireNotNull(runSuspend { InspireService.detailRecord("1124337", fetch) })
+
+        assertEquals("1124337", record.providerRecordId)
+        assertEquals(1, requested.size)
+        assertSearchUrl(requested.single(), "recid:1124337", InspireService.SEARCH_FIELDS)
+        assertFalse(record.toString().contains("@"))
+        assertFalse(record.toString().contains("fixture"))
+    }
+
+    @Test
+    fun `missing detail record is null`() {
+        val fetch: Fetch = { null }
+        assertNull(runSuspend { InspireService.detailRecord("1124337", fetch) })
+    }
+
+    @Test
+    fun `reference pages resolve parent through search and pass offset cursors`() {
+        val requested = mutableListOf<String>()
+        val fetch = recording(requested) { url ->
+            if (params(url)["fields"] == InspireService.REFERENCE_FIELDS) {
+                root("""{"hits":{"total":1,"hits":[${resource("inspire-references.json")}]}}""")
+            } else {
+                root(
+                    """{"hits":{"total":2,"hits":[
+                    {"metadata":{"control_number":4328,"titles":[{"title":"Four"}]}},
+                    {"metadata":{"control_number":1124337,"titles":[{"title":"Self"}]}}]}}""",
+                )
+            }
+        }
+
+        val first = runSuspend { InspireService.referencePage("r", "1124337", null, 1, fetch) }
+        assertEquals(listOf("4328"), first.records.map { it.providerRecordId })
+        assertEquals("1", first.nextCursor)
+        assertSearchUrl(requested[0], "recid:1124337", InspireService.REFERENCE_FIELDS)
+        assertEquals("recid:4328", params(requested[1])["q"])
+
+        val last = runSuspend { InspireService.referencePage("r", "1124337", "1", 1, fetch) }
+        assertEquals(listOf("1124337"), last.records.map { it.providerRecordId })
+        assertNull(last.nextCursor)
+
+        val beyond = runSuspend { InspireService.referencePage("r", "1124337", "2", 1, fetch) }
+        assertEquals(emptyList<SourcePaperRecord>(), beyond.records)
+        assertNull(beyond.nextCursor)
+
+        val invalid = requested.size
+        val bad = runSuspend { InspireService.referencePage("r", "1124337", "-1", 1, fetch) }
+        assertEquals(emptyList<SourcePaperRecord>(), bad.records)
+        assertEquals(invalid, requested.size)
+        requested.forEach { assertFalse(URI(it).path.contains("/literature/")) }
+    }
+
+    @Test
+    fun `citation pages advance with page cursors and reject bad or out of window cursors`() {
+        val requested = mutableListOf<String>()
+        val fetch = recording(requested) {
+            root(
+                """{"hits":{"total":5,"hits":[
+                {"metadata":{"control_number":3,"titles":[{"title":"C"}]}},
+                {"metadata":{"control_number":4,"titles":[{"title":"D"}]}}]}}""",
+            )
+        }
+
+        val page = runSuspend { InspireService.citationPage("r", "1124337", "2", 2, fetch) }
+        assertEquals(listOf("3", "4"), page.records.map { it.providerRecordId })
+        assertEquals("3", page.nextCursor)
+        assertSearchUrl(requested.single(), "refersto:recid:1124337", InspireService.SEARCH_FIELDS)
+        assertEquals("2", params(requested.single())["page"])
+        assertEquals("2", params(requested.single())["size"])
+
+        val before = requested.size
+        assertEquals(emptyList<SourcePaperRecord>(), runSuspend { InspireService.citationPage("r", "1124337", "abc", 2, fetch) }.records)
+        assertEquals(emptyList<SourcePaperRecord>(), runSuspend { InspireService.citationPage("r", "1124337", "0", 2, fetch) }.records)
+        assertEquals(emptyList<SourcePaperRecord>(), runSuspend { InspireService.citationPage("r", "1124337", "201", 50, fetch) }.records)
+        assertEquals(before, requested.size)
+    }
+
+    @Test
+    fun `identifier resolution maps DOI and arXiv to the record ID through the search endpoint`() {
+        val requested = mutableListOf<String>()
+        val fetch = recording(requested) {
+            root("""{"hits":{"total":1,"hits":[{"metadata":{"control_number":1124337}}]}}""")
+        }
+
+        val doi = runSuspend {
+            InspireService.resolveRecordId(
+                SourceRelatedPapersRequest(
+                    requestId = "r",
+                    relation = SourcePaperRelation.CITATIONS,
+                    limit = 5,
+                    identifierType = SourceIdentifierType.DOI,
+                    identifier = "10.1016/j.physletb.2012.08.020",
+                ),
+                fetch,
+            )
+        }
+        assertEquals("1124337", doi)
+        assertSearchUrl(requested[0], "doi:\"10.1016/j.physletb.2012.08.020\"", InspireService.CONTROL_NUMBER_FIELDS)
+
+        val arxiv = runSuspend {
+            InspireService.resolveRecordId(
+                SourceRelatedPapersRequest(
+                    requestId = "r",
+                    relation = SourcePaperRelation.REFERENCES,
+                    limit = 5,
+                    identifierType = SourceIdentifierType.ARXIV,
+                    identifier = "1207.7214",
+                ),
+                fetch,
+            )
+        }
+        assertEquals("1124337", arxiv)
+        assertSearchUrl(requested[1], "arxiv:1207.7214", InspireService.CONTROL_NUMBER_FIELDS)
+    }
+
+    @Test
+    fun `unknown identifier resolves to no record without a second request`() {
+        val requested = mutableListOf<String>()
+        val fetch = recording(requested) { root("""{"hits":{"total":0,"hits":[]}}""") }
+
+        val resolved = runSuspend {
+            InspireService.resolveRecordId(
+                SourceRelatedPapersRequest(
+                    requestId = "r",
+                    relation = SourcePaperRelation.CITATIONS,
+                    limit = 5,
+                    identifierType = SourceIdentifierType.ARXIV,
+                    identifier = "1207.7214",
+                ),
+                fetch,
+            )
+        }
+        assertNull(resolved)
+        assertEquals(1, requested.size)
+    }
+
     private fun abstractOf(abstracts: String): String? =
         InspireService.record(
             json("""{"metadata":{"control_number":9,"titles":[{"title":"T"}],"abstracts":$abstracts}}"""),
@@ -301,6 +447,30 @@ class InspireServiceTest {
     private fun json(text: String): JsonElement = Json.parseToJsonElement(text)
 
     private fun root(text: String): JsonObject = InspireService.parseRoot(text)
+
+    private fun recording(requested: MutableList<String>, answer: (String) -> JsonObject?): Fetch = { url ->
+        requested += url
+        answer(url)
+    }
+
+    private fun params(url: String): Map<String, String> = URI(url).rawQuery.split("&").associate { part ->
+        part.substringBefore("=") to URLDecoder.decode(part.substringAfter("="), "UTF-8")
+    }
+
+    private fun assertSearchUrl(url: String, query: String, fields: String) {
+        val uri = URI(url)
+        assertEquals("https", uri.scheme)
+        assertEquals("inspirehep.net", uri.host)
+        assertEquals("/api/literature", uri.path)
+        assertEquals(query, params(url)["q"])
+        assertEquals(fields, params(url)["fields"])
+    }
+
+    private fun <T> runSuspend(block: suspend () -> T): T {
+        var outcome: Result<T>? = null
+        block.startCoroutine(Continuation(EmptyCoroutineContext) { outcome = it })
+        return checkNotNull(outcome).getOrThrow()
+    }
 
     private fun resourceRoot(name: String) = InspireService.parseRoot(resource(name))
 
