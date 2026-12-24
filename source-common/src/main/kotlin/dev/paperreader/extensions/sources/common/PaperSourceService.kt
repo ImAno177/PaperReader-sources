@@ -17,6 +17,7 @@ import dev.paperreader.extensions.api.PaperExtensionContract
 import dev.paperreader.extensions.api.SourceExtensionDescriptor
 import dev.paperreader.extensions.api.SourceGetPaperRequest
 import dev.paperreader.extensions.api.SourcePaperResponse
+import dev.paperreader.extensions.api.SourceRelatedPapersRequest
 import dev.paperreader.extensions.api.SourceSearchPage
 import dev.paperreader.extensions.api.SourceSearchRequest
 import dev.paperreader.extensions.api.SourceGetReadableDocumentRequest
@@ -68,6 +69,8 @@ abstract class PaperSourceService : Service() {
 
     protected abstract suspend fun searchSource(request: SourceSearchRequest): SourceSearchPage
     protected abstract suspend fun getPaperSource(request: SourceGetPaperRequest): SourcePaperResponse
+    protected open suspend fun getRelatedPapersSource(request: SourceRelatedPapersRequest): SourceSearchPage =
+        throw UnsupportedOperationException("Citation graph is not supported")
     protected open suspend fun getReadableDocumentSource(
         request: SourceGetReadableDocumentRequest,
     ): SourceReadableDocumentPayload = throw UnsupportedOperationException("Readable documents are not supported")
@@ -89,6 +92,13 @@ abstract class PaperSourceService : Service() {
             requirePaperReaderCaller()
             decode(request, callback, SourceGetPaperRequest::fromBundle)?.let { decoded ->
                 submit(decoded.requestId, callback) { getPaperSource(decoded).toBundle() }
+            }
+        }
+
+        override fun getRelatedPapers(request: Bundle, callback: IPaperSourceCallback) {
+            requirePaperReaderCaller()
+            decode(request, callback, SourceRelatedPapersRequest::fromBundle)?.let { decoded ->
+                submit(decoded.requestId, callback) { getRelatedPapersSource(decoded).toBundle() }
             }
         }
 

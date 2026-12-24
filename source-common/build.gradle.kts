@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace = "dev.paperreader.extensions.sources.common"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig { minSdk = 28 }
     compileOptions {

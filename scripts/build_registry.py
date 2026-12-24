@@ -25,7 +25,7 @@ SOURCES = (
         "displayName": "Semantic Scholar",
         "providerId": "semanticscholar",
         "minimumRequestIntervalMillis": 1000,
-        "sourceCapabilities": ["search", "details"],
+        "sourceCapabilities": ["search", "details", "citation_graph"],
         "sourceRoles": ["search_engine"],
         "sourceIdentifierTypes": [],
         "sourceSupportedSorts": ["relevance"],

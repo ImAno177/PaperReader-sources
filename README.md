@@ -49,7 +49,7 @@ same-document assets on a separate lane.
 
 | Source | Role | Current behavior |
 | --- | --- | --- |
-| Semantic Scholar | Search engine | Preferred free-text relevance search and citation observations, with bounded anonymous-quota cooldowns |
+| Semantic Scholar | Search engine | Preferred free-text relevance search, citation observations, and references and citing papers, with bounded anonymous-quota cooldowns |
 | Crossref | Metadata engine | Exact normalized DOI metadata enrichment only |
 | arXiv | Content source | Phrase-aware discovery, metadata, exact identifier/version lookup, landing pages, PDF manifestations, and the opt-in readable_document capability |
 | Europe PMC | Content source | Biomedical discovery, DOI/PMID/PMCID lookup, and licensed open-access manifestations |
