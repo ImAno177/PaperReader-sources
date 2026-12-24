@@ -1,0 +1,46 @@
+{
+  "offset": 0,
+  "next": 2,
+  "data": [
+    {
+      "citedPaper": {
+        "paperId": "0123456789abcdef0123456789abcdef01234567",
+        "title": "Deep residual learning for image recognition",
+        "abstract": null,
+        "authors": [{"authorId": "1", "name": "Kaiming He"}],
+        "year": 2016,
+        "publicationDate": "2016-06-27",
+        "externalIds": {"DOI": "10.1109/CVPR.2016.90", "ArXiv": "1512.03385"},
+        "citationCount": 200000
+      }
+    },
+    {"citedPaper": null},
+    {
+      "citedPaper": {
+        "paperId": "89abcdef0123456789abcdef0123456789abcdef",
+        "title": null,
+        "externalIds": {"DOI": "10.1000/no-title"}
+      }
+    },
+    {
+      "citedPaper": {
+        "title": "Reference without a paper ID"
+      }
+    },
+    {
+      "citedPaper": {
+        "paperId": "fedcba9876543210fedcba9876543210fedcba98",
+        "title": "Second reference",
+        "year": 2019,
+        "externalIds": {"PubMed": "12345", "PubMedCentral": "PMC9999"},
+        "citationCount": 5
+      }
+    },
+    {
+      "citingPaper": {
+        "paperId": "0123456789abcdef0123456789abcdef01234567",
+        "title": "Wrong nested key for references"
+      }
+    }
+  ]
+}

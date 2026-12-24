@@ -1,0 +1,29 @@
+{
+  "offset": 0,
+  "data": [
+    {
+      "citingPaper": {
+        "paperId": "0123456789abcdef0123456789abcdef01234567",
+        "title": "Citing paper with a DOI",
+        "authors": [{"authorId": "2", "name": "Ada Example"}],
+        "publicationDate": "2021-03-04",
+        "externalIds": {"DOI": "10.1000/Citing.Paper"},
+        "citationCount": 12
+      }
+    },
+    {"citingPaper": null},
+    {
+      "citedPaper": {
+        "paperId": "89abcdef0123456789abcdef0123456789abcdef",
+        "title": "Cited paper under the wrong key"
+      }
+    },
+    {
+      "citingPaper": {
+        "paperId": "fedcba9876543210fedcba9876543210fedcba98",
+        "title": "Citing paper with a publication year only",
+        "year": 2022
+      }
+    }
+  ]
+}

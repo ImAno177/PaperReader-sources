@@ -1,8 +1,12 @@
 package dev.paperreader.extensions.sources.semanticscholar
 
+import dev.paperreader.extensions.api.SourceIdentifierType
+import dev.paperreader.extensions.api.SourcePaperRelation
+import dev.paperreader.extensions.api.SourceRelatedPapersRequest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class SemanticScholarServiceTest {
@@ -31,6 +35,187 @@ class SemanticScholarServiceTest {
         assertNull(record)
     }
 
+    @Test
+    fun `references page reads cited papers and skips elided or incomplete entries`() {
+        val page = SemanticScholarService.relatedPapersPage(
+            "request-1",
+            SourcePaperRelation.REFERENCES,
+            offset = 0,
+            limit = 20,
+            root = Json.parseToJsonElement(resource("semantic-scholar-references.json")),
+        )
+
+        assertEquals("request-1", page.requestId)
+        assertEquals(
+            listOf("0123456789abcdef0123456789abcdef01234567", "fedcba9876543210fedcba9876543210fedcba98"),
+            page.records.map { it.providerRecordId },
+        )
+        val first = page.records.first()
+        assertEquals("Deep residual learning for image recognition", first.title)
+        assertEquals("10.1109/cvpr.2016.90", first.doi)
+        assertEquals("1512.03385", first.arxivId)
+        assertEquals("2016-06-27", first.publishedDate)
+        val second = page.records.last()
+        assertEquals("12345", second.pmid)
+        assertEquals("PMC9999", second.pmcid)
+        assertEquals(5, second.citationCount)
+        assertEquals("2", page.nextCursor)
+    }
+
+    @Test
+    fun `references page has no next cursor once the offset reaches next`() {
+        val page = SemanticScholarService.relatedPapersPage(
+            "request-1",
+            SourcePaperRelation.REFERENCES,
+            offset = 2,
+            limit = 20,
+            root = Json.parseToJsonElement(resource("semantic-scholar-references.json")),
+        )
+
+        assertNull(page.nextCursor)
+    }
+
+    @Test
+    fun `citations page reads citing papers and ignores the cited key`() {
+        val page = SemanticScholarService.relatedPapersPage(
+            "request-2",
+            SourcePaperRelation.CITATIONS,
+            offset = 0,
+            limit = 20,
+            root = Json.parseToJsonElement(resource("semantic-scholar-citations.json")),
+        )
+
+        assertEquals(
+            listOf("Citing paper with a DOI", "Citing paper with a publication year only"),
+            page.records.map { it.title },
+        )
+        assertEquals("10.1000/citing.paper", page.records.first().doi)
+        assertEquals("Ada Example", page.records.first().authors.single())
+        assertEquals("2022-01-01", page.records.last().publishedDate)
+        assertNull(page.nextCursor)
+    }
+
+    @Test
+    fun `related papers page honors the requested limit`() {
+        val page = SemanticScholarService.relatedPapersPage(
+            "request-1",
+            SourcePaperRelation.REFERENCES,
+            offset = 0,
+            limit = 1,
+            root = Json.parseToJsonElement(resource("semantic-scholar-references.json")),
+        )
+
+        assertEquals(1, page.records.size)
+        assertEquals("2", page.nextCursor)
+    }
+
+    @Test
+    fun `provider record ID builds a references URL with offset and limit`() {
+        val url = SemanticScholarService.relatedPapersUrl(
+            relatedRequest(SourcePaperRelation.REFERENCES, providerRecordId = PAPER_ID),
+            offset = 0,
+        )
+
+        assertEquals(
+            "https://api.semanticscholar.org/graph/v1/paper/$PAPER_ID/references?offset=0&limit=10&fields=$FIELDS",
+            url,
+        )
+    }
+
+    @Test
+    fun `DOI identifier is URL encoded as a lookup ID`() {
+        val url = SemanticScholarService.relatedPapersUrl(
+            relatedRequest(SourcePaperRelation.CITATIONS, SourceIdentifierType.DOI, "10.1109/CVPR.2016.90"),
+            offset = 40,
+        )
+
+        assertEquals(
+            "https://api.semanticscholar.org/graph/v1/paper/DOI%3A10.1109%2FCVPR.2016.90/citations?offset=40&limit=10&fields=$FIELDS",
+            url,
+        )
+    }
+
+    @Test
+    fun `arXiv identifier drops the version suffix`() {
+        val url = SemanticScholarService.relatedPapersUrl(
+            relatedRequest(SourcePaperRelation.REFERENCES, SourceIdentifierType.ARXIV, "1512.03385v2"),
+            offset = 0,
+        )
+
+        assertEquals(
+            "https://api.semanticscholar.org/graph/v1/paper/ARXIV%3A1512.03385/references?offset=0&limit=10&fields=$FIELDS",
+            url,
+        )
+    }
+
+    @Test
+    fun `legacy arXiv identifier keeps its category and drops the version suffix`() {
+        val url = SemanticScholarService.relatedPapersUrl(
+            relatedRequest(SourcePaperRelation.REFERENCES, SourceIdentifierType.ARXIV, "hep-th/9901001v3"),
+            offset = 0,
+        )
+
+        assertEquals(
+            "https://api.semanticscholar.org/graph/v1/paper/ARXIV%3Ahep-th%2F9901001/references?offset=0&limit=10&fields=$FIELDS",
+            url,
+        )
+    }
+
+    @Test
+    fun `PMID identifier maps to a PubMed lookup ID`() {
+        val url = SemanticScholarService.relatedPapersUrl(
+            relatedRequest(SourcePaperRelation.CITATIONS, SourceIdentifierType.PMID, "12345"),
+            offset = 0,
+        )
+
+        assertEquals(
+            "https://api.semanticscholar.org/graph/v1/paper/PMID%3A12345/citations?offset=0&limit=10&fields=$FIELDS",
+            url,
+        )
+    }
+
+    @Test
+    fun `PMCID identifier maps to a PubMed Central lookup ID in upper case`() {
+        val url = SemanticScholarService.relatedPapersUrl(
+            relatedRequest(SourcePaperRelation.CITATIONS, SourceIdentifierType.PMCID, "pmc9999"),
+            offset = 0,
+        )
+
+        assertEquals(
+            "https://api.semanticscholar.org/graph/v1/paper/PMCID%3APMC9999/citations?offset=0&limit=10&fields=$FIELDS",
+            url,
+        )
+    }
+
+    @Test
+    fun `provider record ID that is not a Semantic Scholar paper ID is rejected`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            SemanticScholarService.relatedPapersUrl(
+                relatedRequest(SourcePaperRelation.REFERENCES, providerRecordId = "not-a-paper-id"),
+                offset = 0,
+            )
+        }
+    }
+
+    private fun relatedRequest(
+        relation: SourcePaperRelation,
+        identifierType: SourceIdentifierType? = null,
+        identifier: String? = null,
+        providerRecordId: String? = null,
+    ): SourceRelatedPapersRequest = SourceRelatedPapersRequest(
+        requestId = "request-url",
+        relation = relation,
+        limit = 10,
+        providerRecordId = providerRecordId,
+        identifierType = identifierType,
+        identifier = identifier,
+    )
+
     private fun resource(name: String): String =
         requireNotNull(javaClass.getResource("/$name")).readText()
+
+    private companion object {
+        const val PAPER_ID = "0123456789abcdef0123456789abcdef01234567"
+        const val FIELDS = "paperId,title,abstract,authors,year,publicationDate,externalIds,citationCount"
+    }
 }

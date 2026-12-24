@@ -5,7 +5,9 @@ import dev.paperreader.extensions.api.SourceExtensionDescriptor
 import dev.paperreader.extensions.api.SourceGetPaperRequest
 import dev.paperreader.extensions.api.SourceIdentifierType
 import dev.paperreader.extensions.api.SourcePaperRecord
+import dev.paperreader.extensions.api.SourcePaperRelation
 import dev.paperreader.extensions.api.SourcePaperResponse
+import dev.paperreader.extensions.api.SourceRelatedPapersRequest
 import dev.paperreader.extensions.api.SourceRole
 import dev.paperreader.extensions.api.SourceSearchPage
 import dev.paperreader.extensions.api.SourceSearchRequest
@@ -15,6 +17,7 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -29,7 +32,7 @@ class SemanticScholarService : PaperSourceService() {
         providerId = "semanticscholar",
         displayName = "Semantic Scholar",
         minimumRequestIntervalMillis = 1_000,
-        capabilities = setOf(SourceCapability.SEARCH, SourceCapability.DETAILS),
+        capabilities = setOf(SourceCapability.SEARCH, SourceCapability.DETAILS, SourceCapability.CITATION_GRAPH),
         roles = setOf(SourceRole.SEARCH_ENGINE),
         identifierLookupTypes = emptySet(),
         supportedSorts = setOf(SourceSearchSort.RELEVANCE),
@@ -80,6 +83,16 @@ class SemanticScholarService : PaperSourceService() {
             null
         }
         return SourcePaperResponse(request.requestId, result)
+    }
+
+    override suspend fun getRelatedPapersSource(request: SourceRelatedPapersRequest): SourceSearchPage {
+        val offset = request.cursor?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val root = try {
+            json.parseToJsonElement(get(request.requestId, relatedPapersUrl(request, offset)))
+        } catch (_: SourceNotFoundException) {
+            return SourceSearchPage(request.requestId, emptyList(), null)
+        }
+        return relatedPapersPage(request.requestId, request.relation, offset, request.limit, root)
     }
 
     internal companion object {
@@ -133,6 +146,47 @@ class SemanticScholarService : PaperSourceService() {
         )
     }
 
+    fun relatedPapersUrl(request: SourceRelatedPapersRequest, offset: Int): String {
+        val paperId = request.providerRecordId?.let { id ->
+            require(PAPER_ID.matches(id)) { "Semantic Scholar paper ID required" }
+            id
+        } ?: relatedPaperLookupId(requireNotNull(request.identifierType), requireNotNull(request.identifier))
+        val relation = when (request.relation) {
+            SourcePaperRelation.REFERENCES -> "references"
+            SourcePaperRelation.CITATIONS -> "citations"
+        }
+        return "$BASE/paper/${encode(paperId)}/$relation?offset=$offset&limit=${request.limit}&fields=$PAPER_FIELDS"
+    }
+
+    fun relatedPapersPage(
+        requestId: String,
+        relation: SourcePaperRelation,
+        offset: Int,
+        limit: Int,
+        root: JsonElement,
+    ): SourceSearchPage {
+        val value = root.jsonObject
+        val nestedKey = when (relation) {
+            SourcePaperRelation.REFERENCES -> "citedPaper"
+            SourcePaperRelation.CITATIONS -> "citingPaper"
+        }
+        val records = value["data"]?.jsonArray.orEmpty().mapNotNull { entry ->
+            entry.jsonObject[nestedKey]?.takeUnless { it is JsonNull }?.let(::record)
+        }.take(limit)
+        val nextCursor = value["next"]?.jsonPrimitive?.contentOrNull
+            ?.toIntOrNull()
+            ?.takeIf { it > offset }
+            ?.toString()
+        return SourceSearchPage(requestId, records, nextCursor)
+    }
+
+    private fun relatedPaperLookupId(type: SourceIdentifierType, identifier: String): String = when (type) {
+        SourceIdentifierType.DOI -> "DOI:$identifier"
+        SourceIdentifierType.ARXIV -> "ARXIV:${identifier.replace(ARXIV_VERSION_SUFFIX, "")}"
+        SourceIdentifierType.PMID -> "PMID:$identifier"
+        SourceIdentifierType.PMCID -> "PMCID:${identifier.uppercase()}"
+    }
+
     private fun String.normalizeDoi(): String? = trim()
         .removePrefix("https://doi.org/")
         .lowercase()
@@ -142,7 +196,9 @@ class SemanticScholarService : PaperSourceService() {
         URLEncoder.encode(value.trim(), StandardCharsets.UTF_8.name()).replace("+", "%20")
 
         const val BASE = "https://api.semanticscholar.org/graph/v1"
+        const val PAPER_FIELDS = "paperId,title,abstract,authors,year,publicationDate,externalIds,citationCount"
         val PAPER_ID = Regex("[0-9a-fA-F]{40}")
+        val ARXIV_VERSION_SUFFIX = Regex("v\\d+$")
         val ISO_DATE = Regex("\\d{4}-\\d{2}-\\d{2}")
         val TITLE_STOP_WORDS = setOf("a", "an", "all", "and", "for", "in", "is", "of", "on", "the", "to", "you")
     }
