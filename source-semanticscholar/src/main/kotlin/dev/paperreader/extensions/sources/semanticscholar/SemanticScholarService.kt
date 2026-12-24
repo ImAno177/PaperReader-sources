@@ -16,8 +16,10 @@ import dev.paperreader.extensions.sources.common.PaperSourceService
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -105,46 +107,50 @@ class SemanticScholarService : PaperSourceService() {
     }
 
     fun record(element: JsonElement): SourcePaperRecord? {
-        val value = element.jsonObject
-        val id = value["paperId"]?.jsonPrimitive?.contentOrNull
+        val value = element as? JsonObject ?: return null
+        val id = value["paperId"].text()
             ?.trim()
             ?.takeIf(PAPER_ID::matches)
             ?: return null
-        val title = value["title"]?.jsonPrimitive?.contentOrNull
+        val title = value["title"].text()
             ?.trim()
             ?.takeIf(String::isNotBlank)
             ?: return null
-        val externalIds = value["externalIds"]?.jsonObject
-        val doi = externalIds?.get("DOI")?.jsonPrimitive?.contentOrNull?.normalizeDoi()
-        val arxivId = externalIds?.get("ArXiv")?.jsonPrimitive?.contentOrNull
+        val externalIds = value["externalIds"] as? JsonObject
+        val doi = externalIds?.get("DOI").text()?.normalizeDoi()
+        val arxivId = externalIds?.get("ArXiv").text()
             ?.trim()
             ?.takeIf(String::isNotBlank)
-        val pmid = externalIds?.get("PubMed")?.jsonPrimitive?.contentOrNull
+        val pmid = externalIds?.get("PubMed").text()
             ?.takeIf { it.matches(Regex("[1-9]\\d{0,9}")) }
-        val pmcid = externalIds?.get("PubMedCentral")?.jsonPrimitive?.contentOrNull
+        val pmcid = externalIds?.get("PubMedCentral").text()
             ?.uppercase()
             ?.takeIf { it.matches(Regex("PMC[1-9]\\d{0,9}")) }
-        val publishedDate = value["publicationDate"]?.jsonPrimitive?.contentOrNull
+        val publishedDate = value["publicationDate"].text()
             ?.takeIf(ISO_DATE::matches)
-            ?: value["year"]?.jsonPrimitive?.intOrNull
+            ?: value["year"].int()
                 ?.takeIf { it in 1..9999 }
                 ?.let { "%04d-01-01".format(it) }
-        val authors = value["authors"]?.jsonArray.orEmpty().mapNotNull { author ->
-            author.jsonObject["name"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotBlank)
+        val authors = (value["authors"] as? JsonArray).orEmpty().mapNotNull { author ->
+            (author as? JsonObject)?.get("name").text()?.trim()?.takeIf(String::isNotBlank)
         }
         return SourcePaperRecord(
             providerRecordId = id,
             title = title,
-            abstractText = value["abstract"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotBlank),
+            abstractText = value["abstract"].text()?.trim()?.takeIf(String::isNotBlank),
             authors = authors.take(100),
             doi = doi,
             arxivId = arxivId,
             pmid = pmid,
             pmcid = pmcid,
-            citationCount = value["citationCount"]?.jsonPrimitive?.intOrNull?.takeIf { it >= 0 },
+            citationCount = value["citationCount"].int()?.takeIf { it >= 0 },
             publishedDate = publishedDate,
         )
     }
+
+    private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.contentOrNull
+
+    private fun JsonElement?.int(): Int? = (this as? JsonPrimitive)?.intOrNull
 
     fun relatedPapersUrl(request: SourceRelatedPapersRequest, offset: Int): String {
         val paperId = request.providerRecordId?.let { id ->
@@ -170,10 +176,10 @@ class SemanticScholarService : PaperSourceService() {
             SourcePaperRelation.REFERENCES -> "citedPaper"
             SourcePaperRelation.CITATIONS -> "citingPaper"
         }
-        val records = value["data"]?.jsonArray.orEmpty().mapNotNull { entry ->
-            entry.jsonObject[nestedKey]?.takeUnless { it is JsonNull }?.let(::record)
+        val records = (value["data"] as? JsonArray).orEmpty().mapNotNull { entry ->
+            ((entry as? JsonObject)?.get(nestedKey) as? JsonObject)?.let(::record)
         }.take(limit)
-        val nextCursor = value["next"]?.jsonPrimitive?.contentOrNull
+        val nextCursor = (value["next"] as? JsonPrimitive)?.contentOrNull
             ?.toIntOrNull()
             ?.takeIf { it > offset }
             ?.toString()
