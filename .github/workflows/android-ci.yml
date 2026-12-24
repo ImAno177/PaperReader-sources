@@ -211,12 +211,16 @@ jobs:
           if not path.exists():
               raise SystemExit("semgrep.sarif was not written")
           runs = json.loads(path.read_text(encoding="utf-8")).get("runs", [])
-          counts = collections.Counter(
-              result.get("ruleId", "unknown") for run in runs for result in run.get("results", [])
-          )
+          results = [result for run in runs for result in run.get("results", [])]
+          active = [result for result in results if not result.get("suppressions")]
+          suppressed = [result for result in results if result.get("suppressions")]
+          counts = collections.Counter(result.get("ruleId", "unknown") for result in active)
           for rule, count in sorted(counts.items()):
               print(f"{count:5d}  {rule}")
-          print(f"total: {sum(counts.values())}")
+          print(f"active findings: {len(active)}")
+          for result in suppressed:
+              location = result["locations"][0]["physicalLocation"]
+              print(f"suppressed  {result.get('ruleId')}  {location['artifactLocation']['uri']}:{location['region']['startLine']}")
           PY
       - name: Upload Semgrep SARIF
         if: always()
