@@ -1,0 +1,76 @@
+rules:
+  - id: paperreader-webview-javascript-enabled
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      JavaScript is enabled on a WebView. Remote HTML must not run in the host. Keep JavaScript off,
+      enable it only around app-owned scripts, or suppress this line with nosemgrep and a reason that
+      names why the loaded content is trusted.
+    pattern-either:
+      - pattern: $S.javaScriptEnabled = true
+      - pattern: $S.setJavaScriptEnabled(true)
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/src/androidTest/**"
+
+  - id: paperreader-dynamic-code-loading
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      Dynamic class loading loads code the host has not verified. Third-party DEX, JAR, or APK code
+      must reach the host only through the signed-store install path in docs/EXTENSIONS.md.
+    pattern-either:
+      - pattern: DexClassLoader(...)
+      - pattern: dalvik.system.DexClassLoader(...)
+      - pattern: PathClassLoader(...)
+      - pattern: dalvik.system.PathClassLoader(...)
+      - pattern: InMemoryDexClassLoader(...)
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/src/androidTest/**"
+
+  - id: paperreader-process-exec
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      Starting a process runs commands outside the reviewed Kotlin code path. Use an in-process API, or
+      suppress this line with nosemgrep and a reason that names the trusted input.
+    pattern-either:
+      - pattern: Runtime.getRuntime().exec(...)
+      - pattern: ProcessBuilder(...)
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/src/androidTest/**"
+
+  - id: paperreader-cleartext-http-url
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      A cleartext http:// URL in production source can fetch or send data without TLS. Use https://.
+      XML namespace identifiers and the DOI resolver prefix are not requests and are excluded.
+    patterns:
+      - pattern-regex: '"http://[^"\s]*"'
+      - pattern-not-regex: '"http://(schemas\.android\.com|www\.w3\.org|xml\.org|apache\.org|arxiv\.org/schemas/|doi\.org/)'
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/src/androidTest/**"
+        - "**/src/testFixtures/**"
+
+  - id: paperreader-javascript-interface
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      addJavascriptInterface exposes a host object to every page in the WebView, including remote
+      content. Pass data through a validated channel instead, or suppress this line with nosemgrep and a
+      reason that the loaded content is app-owned only.
+    pattern-either:
+      - pattern: $W.addJavascriptInterface(...)
+      - pattern: addJavascriptInterface(...)
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/src/androidTest/**"

@@ -161,12 +161,42 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  secret-scan:
+  semgrep:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { fetch-depth: 0 }
-      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Install pinned Semgrep
+        run: python3 -m pip install --disable-pip-version-check semgrep==1.190.0
+      - name: Test project rules
+        run: semgrep --test --metrics=off .semgrep
+      - name: Scan with Semgrep
+        run: >-
+          semgrep scan
+          --metrics=off
+          --config .semgrep/paperreader.yml
+          --config p/kotlin
+          --config p/java
+          --config p/secrets
+          --config p/github-actions
+          --config p/android
+          --exclude .semgrep
+          --exclude "**/build"
+          --severity ERROR
+          --error
+          --sarif
+          --output semgrep.sarif
+          .
+      - name: Upload Semgrep SARIF
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
