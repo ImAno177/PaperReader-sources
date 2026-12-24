@@ -77,6 +77,21 @@ class SemanticScholarServiceTest {
         assertEquals(listOf("Kept"), page.records.map { it.title })
         assertEquals(null, page.nextCursor)
 
+        val fields = SemanticScholarService.relatedPapersPage(
+            "request-3",
+            SourcePaperRelation.REFERENCES,
+            offset = 0,
+            limit = 20,
+            root = Json.parseToJsonElement(
+                """{"data":[{"citedPaper":{"paperId":{"x":1},"title":"Bad id"}},""" +
+                    """{"citedPaper":{"paperId":"0123456789abcdef0123456789abcdef01234567","title":"Odd fields",""" +
+                    """"authors":[null,"x",{"name":"Ada Lovelace"}],"externalIds":"DOI","year":"x"}}]}""",
+            ),
+        )
+        assertEquals(listOf("Odd fields"), fields.records.map { it.title })
+        assertEquals(listOf("Ada Lovelace"), fields.records.single().authors)
+        assertEquals(null, fields.records.single().doi)
+
         val empty = SemanticScholarService.relatedPapersPage(
             "request-2",
             SourcePaperRelation.CITATIONS,
