@@ -66,6 +66,18 @@ SOURCES = (
         "sourceIdentifierTypes": ["doi", "pmid", "pmcid"],
         "sourceSupportedSorts": ["relevance", "newest"],
     },
+    {
+        "module": "source-dblp",
+        "packageName": "dev.paperreader.extensions.sources.dblp",
+        "serviceClassName": "dev.paperreader.extensions.sources.dblp.DblpService",
+        "displayName": "dblp",
+        "providerId": "dblp",
+        "minimumRequestIntervalMillis": 1000,
+        "sourceCapabilities": ["search", "details"],
+        "sourceRoles": ["search_engine"],
+        "sourceIdentifierTypes": [],
+        "sourceSupportedSorts": ["relevance"],
+    },
 )
 
 
