@@ -1,22 +1,61 @@
+import android.content.Context
+import android.webkit.WebSettings
 import android.webkit.WebView
 import dalvik.system.DexClassLoader
+import dalvik.system.InMemoryDexClassLoader
 import dalvik.system.PathClassLoader
+import java.security.MessageDigest
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import javax.crypto.Cipher
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.SSLSession
+import javax.net.ssl.X509TrustManager
 
-class PaperReaderRuleFixtures(private val webView: WebView) {
+class PaperReaderRuleFixtures(private val webView: WebView, private val context: Context) {
     fun webViewJavascript(configured: WebView) {
         // ruleid: paperreader-webview-javascript-enabled
         configured.settings.javaScriptEnabled = true
         // ruleid: paperreader-webview-javascript-enabled
         configured.settings.setJavaScriptEnabled(true)
+        // ruleid: paperreader-webview-javascript-enabled
+        configured.settings.apply { javaScriptEnabled = true }
+        // ruleid: paperreader-webview-javascript-enabled
+        with(configured.settings) { javaScriptEnabled = true }
         // ok: paperreader-webview-javascript-enabled
         configured.settings.javaScriptEnabled = false
+        // ok: paperreader-webview-javascript-enabled
+        configured.settings.apply { javaScriptEnabled = false }
     }
 
-    fun dynamicLoading(path: String, dir: java.io.File, parent: ClassLoader) {
+    fun webViewFileAccess(settings: WebSettings) {
+        // ruleid: paperreader-webview-file-access-from-file-urls
+        settings.allowFileAccessFromFileURLs = true
+        // ruleid: paperreader-webview-file-access-from-file-urls
+        settings.allowUniversalAccessFromFileURLs = true
+        // ruleid: paperreader-webview-file-access-from-file-urls
+        settings.setAllowFileAccessFromFileURLs(true)
+        // ruleid: paperreader-webview-file-access-from-file-urls
+        settings.setAllowUniversalAccessFromFileURLs(true)
+        // ok: paperreader-webview-file-access-from-file-urls
+        settings.allowFileAccessFromFileURLs = false
+        // ok: paperreader-webview-file-access-from-file-urls
+        settings.setAllowUniversalAccessFromFileURLs(false)
+    }
+
+    fun dynamicLoading(path: String, dir: java.io.File, parent: ClassLoader, buffer: java.nio.ByteBuffer) {
         // ruleid: paperreader-dynamic-code-loading
         DexClassLoader(path, dir.absolutePath, null, parent)
         // ruleid: paperreader-dynamic-code-loading
+        dalvik.system.DexClassLoader(path, dir.absolutePath, null, parent)
+        // ruleid: paperreader-dynamic-code-loading
         PathClassLoader(path, parent)
+        // ruleid: paperreader-dynamic-code-loading
+        dalvik.system.PathClassLoader(path, parent)
+        // ruleid: paperreader-dynamic-code-loading
+        InMemoryDexClassLoader(buffer, parent)
+        // ruleid: paperreader-dynamic-code-loading
+        dalvik.system.InMemoryDexClassLoader(buffer, parent)
         // ok: paperreader-dynamic-code-loading
         parent.loadClass("dev.paperreader.app.Example")
     }
@@ -33,8 +72,18 @@ class PaperReaderRuleFixtures(private val webView: WebView) {
     fun urls(): List<String> = listOf(
         // ruleid: paperreader-cleartext-http-url
         "http://example.org/paper.pdf",
+        // ruleid: paperreader-cleartext-http-url
+        "http://arxiv.org/abs/2401.00001",
+        // ruleid: paperreader-cleartext-http-url
+        "http://dx.doi.org/10.1000/xyz",
         // ok: paperreader-cleartext-http-url
         "http://www.w3.org/2000/svg",
+        // ok: paperreader-cleartext-http-url
+        "http://dx.doi.org/",
+        // ok: paperreader-cleartext-http-url
+        "http://doi.org/",
+        // ok: paperreader-cleartext-http-url
+        "http://arxiv.org/abs/",
         // ok: paperreader-cleartext-http-url
         "https://example.org/paper.pdf",
     )
@@ -45,18 +94,116 @@ class PaperReaderRuleFixtures(private val webView: WebView) {
         // ok: paperreader-javascript-interface
         webView.loadUrl("https://example.org/")
     }
+
+    fun fileModes() {
+        // ruleid: paperreader-world-accessible-file-mode
+        context.openFileOutput("cache", Context.MODE_WORLD_READABLE)
+        // ruleid: paperreader-world-accessible-file-mode
+        context.openFileOutput("cache", MODE_WORLD_WRITEABLE)
+        // ok: paperreader-world-accessible-file-mode
+        context.openFileOutput("cache", Context.MODE_PRIVATE)
+    }
+
+    fun ciphers(transformation: String) {
+        // ruleid: paperreader-weak-cipher
+        Cipher.getInstance("AES")
+        // ruleid: paperreader-weak-cipher
+        Cipher.getInstance("AES/ECB/PKCS5Padding")
+        // ruleid: paperreader-weak-cipher
+        Cipher.getInstance("AES/ECB")
+        // ruleid: paperreader-weak-cipher
+        Cipher.getInstance("DES")
+        // ok: paperreader-weak-cipher
+        Cipher.getInstance("AES/GCM/NoPadding")
+        // ok: paperreader-weak-cipher
+        Cipher.getInstance(transformation)
+    }
+
+    fun digests() {
+        // ruleid: paperreader-weak-digest
+        MessageDigest.getInstance("MD5")
+        // ruleid: paperreader-weak-digest
+        MessageDigest.getInstance("SHA-1")
+        // ruleid: paperreader-weak-digest
+        MessageDigest.getInstance("SHA1")
+        // ok: paperreader-weak-digest
+        MessageDigest.getInstance("SHA-256")
+    }
+
+    fun hostnameVerifiers() {
+        // ruleid: paperreader-trust-all-hostnames
+        val allowAll = HostnameVerifier { _, _ -> true }
+        // ruleid: paperreader-trust-all-hostnames
+        val allowNamed = HostnameVerifier { host, session -> true }
+        // ok: paperreader-trust-all-hostnames
+        val checked = HostnameVerifier { host, _ -> host == "example.org" }
+        // ruleid: paperreader-trust-all-hostnames
+        val allowObject = object : HostnameVerifier {
+            override fun verify(hostname: String, session: SSLSession): Boolean {
+                return true
+            }
+        }
+        // ok: paperreader-trust-all-hostnames
+        val checkedObject = object : HostnameVerifier {
+            override fun verify(hostname: String, session: SSLSession): Boolean {
+                return hostname == "example.org"
+            }
+        }
+    }
+}
+
+class EmptyTrustManager : X509TrustManager {
+    // ruleid: paperreader-trust-all-certificates
+    override fun checkServerTrusted(chain: Array<X509Certificate>?, authType: String?) {}
+
+    override fun checkClientTrusted(chain: Array<X509Certificate>?, authType: String?) {}
+
+    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+}
+
+class LoggingTrustManager : X509TrustManager {
+    // ruleid: paperreader-trust-all-certificates
+    override fun checkServerTrusted(chain: Array<X509Certificate>?, authType: String?) {
+        println("accepted")
+    }
+
+    override fun checkClientTrusted(chain: Array<X509Certificate>?, authType: String?) {}
+
+    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+}
+
+class ValidatingTrustManager : X509TrustManager {
+    // ok: paperreader-trust-all-certificates
+    override fun checkServerTrusted(chain: Array<X509Certificate>?, authType: String?) {
+        throw CertificateException("untrusted")
+    }
+
+    override fun checkClientTrusted(chain: Array<X509Certificate>?, authType: String?) {}
+
+    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+}
+
+class DelegatingTrustManager(private val platform: X509TrustManager) : X509TrustManager {
+    // ok: paperreader-trust-all-certificates
+    override fun checkServerTrusted(chain: Array<X509Certificate>?, authType: String?) {
+        platform.checkServerTrusted(chain, authType)
+    }
+
+    override fun checkClientTrusted(chain: Array<X509Certificate>?, authType: String?) {}
+
+    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
 }
 
 class GoogleSearchActivity : ComponentActivity() {
     fun configure(webSettings: WebSettings) {
-        // ok: paperreader-webview-javascript-enabled
+        // ruleid: paperreader-webview-javascript-enabled
         webSettings.setJavaScriptEnabled(true)
     }
 }
 
 class ReadablePaperWebViewFixture {
     private fun runAppOwnedCommand(script: String) {
-        // ok: paperreader-webview-javascript-enabled
+        // ruleid: paperreader-webview-javascript-enabled
         settings.javaScriptEnabled = true
     }
 

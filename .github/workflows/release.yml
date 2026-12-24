@@ -188,6 +188,7 @@ jobs:
       paperreader_sdk_ref: ${{ inputs.paperreader_sdk_ref }}
     permissions:
       contents: write
+      security-events: write
 
   codeql:
     name: CodeQL

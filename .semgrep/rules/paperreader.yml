@@ -5,18 +5,73 @@ rules:
     message: >-
       JavaScript is enabled on a WebView. Remote HTML must not run in the host. Keep JavaScript off,
       enable it only around app-owned scripts, or add a reviewed exception that is listed in SECURITY.md.
+    pattern-either:
+      - pattern: $S.javaScriptEnabled = true
+      - pattern: $S.setJavaScriptEnabled(true)
+      - pattern: javaScriptEnabled = true
+      - pattern: setJavaScriptEnabled(true)
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/src/androidTest/**"
+        - "**/app/src/main/kotlin/dev/paperreader/app/reader/ReadablePaperWebView.kt"
+        - "**/app/src/main/kotlin/dev/paperreader/app/search/GoogleSearchActivity.kt"
+
+  - id: paperreader-webview-javascript-enabled-reader-file
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      JavaScript is enabled on a WebView. Remote HTML must not run in the host. Keep JavaScript off,
+      enable it only around app-owned scripts, or add a reviewed exception that is listed in SECURITY.md.
     patterns:
       - pattern-either:
           - pattern: $S.javaScriptEnabled = true
           - pattern: $S.setJavaScriptEnabled(true)
+          - pattern: javaScriptEnabled = true
+          - pattern: setJavaScriptEnabled(true)
       - pattern-not-inside: |
           private fun runAppOwnedCommand(...) {
             ...
           }
+    paths:
+      include:
+        - "**/app/src/main/kotlin/dev/paperreader/app/reader/ReadablePaperWebView.kt"
+
+  - id: paperreader-webview-javascript-enabled-search-file
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      JavaScript is enabled on a WebView. Remote HTML must not run in the host. Keep JavaScript off,
+      enable it only around app-owned scripts, or add a reviewed exception that is listed in SECURITY.md.
+    patterns:
+      - pattern-either:
+          - pattern: $S.javaScriptEnabled = true
+          - pattern: $S.setJavaScriptEnabled(true)
+          - pattern: javaScriptEnabled = true
+          - pattern: setJavaScriptEnabled(true)
       - pattern-not-inside: |
           class GoogleSearchActivity : ComponentActivity() {
             ...
           }
+    paths:
+      include:
+        - "**/app/src/main/kotlin/dev/paperreader/app/search/GoogleSearchActivity.kt"
+
+  - id: paperreader-webview-file-access-from-file-urls
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      File URLs on a WebView can read app-private files and, with universal access, any origin. Keep
+      allowFileAccessFromFileURLs and allowUniversalAccessFromFileURLs false.
+    pattern-either:
+      - pattern: $S.allowFileAccessFromFileURLs = true
+      - pattern: $S.allowUniversalAccessFromFileURLs = true
+      - pattern: allowFileAccessFromFileURLs = true
+      - pattern: allowUniversalAccessFromFileURLs = true
+      - pattern: $S.setAllowFileAccessFromFileURLs(true)
+      - pattern: $S.setAllowUniversalAccessFromFileURLs(true)
+      - pattern: setAllowFileAccessFromFileURLs(true)
+      - pattern: setAllowUniversalAccessFromFileURLs(true)
     paths:
       exclude:
         - "**/src/test/**"
@@ -34,6 +89,7 @@ rules:
       - pattern: PathClassLoader(...)
       - pattern: dalvik.system.PathClassLoader(...)
       - pattern: InMemoryDexClassLoader(...)
+      - pattern: dalvik.system.InMemoryDexClassLoader(...)
     paths:
       exclude:
         - "**/src/test/**"
@@ -58,15 +114,139 @@ rules:
     severity: ERROR
     message: >-
       A cleartext http:// URL in production source can fetch or send data without TLS. Use https://.
-      XML namespace identifiers and the DOI resolver prefix are not requests and are excluded.
+      XML namespace identifiers and the exact DOI and arXiv identifier prefixes are not requests and are
+      excluded.
     patterns:
       - pattern-regex: '"http://[^"\s]*"'
-      - pattern-not-regex: '"http://(schemas\.android\.com|www\.w3\.org|xml\.org|apache\.org|arxiv\.org/schemas/|doi\.org/)'
+      - pattern-not-regex: '"http://(schemas\.android\.com|www\.w3\.org|xml\.org|apache\.org|arxiv\.org/schemas/)'
+      - pattern-not-regex: '^"http://(doi\.org/|dx\.doi\.org/|arxiv\.org/abs/)"$'
     paths:
       exclude:
         - "**/src/test/**"
         - "**/src/androidTest/**"
         - "**/src/testFixtures/**"
+
+  - id: paperreader-cleartext-traffic-permitted
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      Cleartext traffic is permitted in the manifest or the network security config. Keep
+      usesCleartextTraffic and cleartextTrafficPermitted false or unset.
+    pattern-either:
+      - pattern-regex: 'android:usesCleartextTraffic\s*=\s*"true"'
+      - pattern-regex: 'cleartextTrafficPermitted\s*=\s*"true"'
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/src/androidTest/**"
+
+  - id: paperreader-trust-all-certificates
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      A custom X509TrustManager accepts server certificates without validating them. Delegate to the
+      platform trust manager, or throw CertificateException when validation fails.
+    patterns:
+      - pattern: |
+          override fun checkServerTrusted(...) {
+            ...
+          }
+      - pattern-not-inside: |
+          override fun checkServerTrusted(...) {
+            ...
+            throw $E
+            ...
+          }
+      - pattern-not-inside: |
+          override fun checkServerTrusted(...) {
+            ...
+            $TRUST.checkServerTrusted(...)
+            ...
+          }
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/src/androidTest/**"
+
+  - id: paperreader-trust-all-hostnames
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      A HostnameVerifier that always returns true accepts any TLS host name. Use the platform default
+      HostnameVerifier instead.
+    pattern-either:
+      - pattern: HostnameVerifier { _, _ -> true }
+      - pattern: HostnameVerifier { $H, $S -> true }
+      - patterns:
+          - pattern: |
+              override fun verify(...): Boolean {
+                return true
+              }
+          - pattern-inside: |
+              object : HostnameVerifier {
+                ...
+              }
+      - patterns:
+          - pattern: |
+              override fun verify(...): Boolean {
+                return true
+              }
+          - pattern-inside: |
+              class $C : HostnameVerifier {
+                ...
+              }
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/src/androidTest/**"
+
+  - id: paperreader-weak-cipher
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      Cipher.getInstance selects a weak transformation. Use AES in an authenticated mode such as
+      AES/GCM/NoPadding. Never use ECB or DES.
+    patterns:
+      - pattern: Cipher.getInstance($T)
+      - metavariable-regex:
+          metavariable: $T
+          regex: '(?i)^"(AES|DES|[^"]*/ECB(/[^"]*)?)"$'
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/src/androidTest/**"
+
+  - id: paperreader-weak-digest
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      MessageDigest selects a broken hash. Use SHA-256 or stronger. No production code in this
+      repository uses MD5 or SHA-1, so add a reviewed exception before introducing either.
+    patterns:
+      - pattern: MessageDigest.getInstance($T)
+      - metavariable-regex:
+          metavariable: $T
+          regex: '(?i)^"(MD5|SHA-?1)"$'
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/src/androidTest/**"
+
+  - id: paperreader-world-accessible-file-mode
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      MODE_WORLD_READABLE and MODE_WORLD_WRITEABLE expose private app files to other apps. Use
+      MODE_PRIVATE.
+    pattern-either:
+      - pattern: MODE_WORLD_READABLE
+      - pattern: MODE_WORLD_WRITEABLE
+      - pattern: $C.MODE_WORLD_READABLE
+      - pattern: $C.MODE_WORLD_WRITEABLE
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/src/androidTest/**"
 
   - id: paperreader-javascript-interface
     languages: [kotlin]
