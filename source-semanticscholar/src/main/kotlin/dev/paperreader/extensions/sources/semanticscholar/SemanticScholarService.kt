@@ -16,8 +16,10 @@ import dev.paperreader.extensions.sources.common.PaperSourceService
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -170,10 +172,10 @@ class SemanticScholarService : PaperSourceService() {
             SourcePaperRelation.REFERENCES -> "citedPaper"
             SourcePaperRelation.CITATIONS -> "citingPaper"
         }
-        val records = value["data"]?.jsonArray.orEmpty().mapNotNull { entry ->
-            entry.jsonObject[nestedKey]?.takeUnless { it is JsonNull }?.let(::record)
+        val records = (value["data"] as? JsonArray).orEmpty().mapNotNull { entry ->
+            ((entry as? JsonObject)?.get(nestedKey) as? JsonObject)?.let(::record)
         }.take(limit)
-        val nextCursor = value["next"]?.jsonPrimitive?.contentOrNull
+        val nextCursor = (value["next"] as? JsonPrimitive)?.contentOrNull
             ?.toIntOrNull()
             ?.takeIf { it > offset }
             ?.toString()
