@@ -66,6 +66,18 @@ SOURCES = (
         "sourceIdentifierTypes": ["doi", "pmid", "pmcid"],
         "sourceSupportedSorts": ["relevance", "newest"],
     },
+    {
+        "module": "source-inspire",
+        "packageName": "dev.paperreader.extensions.sources.inspire",
+        "serviceClassName": "dev.paperreader.extensions.sources.inspire.InspireService",
+        "displayName": "INSPIRE-HEP",
+        "providerId": "inspire",
+        "minimumRequestIntervalMillis": 340,
+        "sourceCapabilities": ["search", "details", "pdf_link", "citation_graph"],
+        "sourceRoles": ["content_source"],
+        "sourceIdentifierTypes": ["doi", "arxiv"],
+        "sourceSupportedSorts": ["relevance", "newest"],
+    },
 )
 
 
