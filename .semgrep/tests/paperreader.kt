@@ -95,6 +95,15 @@ class PaperReaderRuleFixtures(private val webView: WebView, private val context:
         webView.loadUrl("https://example.org/")
     }
 
+    fun manifestCleartext(): List<String> = listOf(
+        // ruleid: paperreader-cleartext-traffic-permitted
+        """<application android:usesCleartextTraffic="true" />""",
+        // ruleid: paperreader-cleartext-traffic-permitted
+        """<domain-config cleartextTrafficPermitted="true" />""",
+        // ok: paperreader-cleartext-traffic-permitted
+        """<application android:usesCleartextTraffic="false" />""",
+    )
+
     fun fileModes() {
         // ruleid: paperreader-world-accessible-file-mode
         context.openFileOutput("cache", Context.MODE_WORLD_READABLE)
