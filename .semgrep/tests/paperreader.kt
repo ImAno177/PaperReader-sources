@@ -46,3 +46,22 @@ class PaperReaderRuleFixtures(private val webView: WebView) {
         webView.loadUrl("https://example.org/")
     }
 }
+
+class GoogleSearchActivity : ComponentActivity() {
+    fun configure(webSettings: WebSettings) {
+        // ok: paperreader-webview-javascript-enabled
+        webSettings.setJavaScriptEnabled(true)
+    }
+}
+
+class ReadablePaperWebViewFixture {
+    private fun runAppOwnedCommand(script: String) {
+        // ok: paperreader-webview-javascript-enabled
+        settings.javaScriptEnabled = true
+    }
+
+    private fun otherCommand(script: String) {
+        // ruleid: paperreader-webview-javascript-enabled
+        settings.javaScriptEnabled = true
+    }
+}

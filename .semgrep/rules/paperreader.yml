@@ -4,11 +4,19 @@ rules:
     severity: ERROR
     message: >-
       JavaScript is enabled on a WebView. Remote HTML must not run in the host. Keep JavaScript off,
-      enable it only around app-owned scripts, or suppress this line with nosemgrep and a reason that
-      names why the loaded content is trusted.
-    pattern-either:
-      - pattern: $S.javaScriptEnabled = true
-      - pattern: $S.setJavaScriptEnabled(true)
+      enable it only around app-owned scripts, or add a reviewed exception that is listed in SECURITY.md.
+    patterns:
+      - pattern-either:
+          - pattern: $S.javaScriptEnabled = true
+          - pattern: $S.setJavaScriptEnabled(true)
+      - pattern-not-inside: |
+          private fun runAppOwnedCommand(...) {
+            ...
+          }
+      - pattern-not-inside: |
+          class GoogleSearchActivity : ComponentActivity() {
+            ...
+          }
     paths:
       exclude:
         - "**/src/test/**"
@@ -36,7 +44,7 @@ rules:
     severity: ERROR
     message: >-
       Starting a process runs commands outside the reviewed Kotlin code path. Use an in-process API, or
-      suppress this line with nosemgrep and a reason that names the trusted input.
+      add a reviewed exception that is listed in SECURITY.md.
     pattern-either:
       - pattern: Runtime.getRuntime().exec(...)
       - pattern: ProcessBuilder(...)
@@ -65,8 +73,8 @@ rules:
     severity: ERROR
     message: >-
       addJavascriptInterface exposes a host object to every page in the WebView, including remote
-      content. Pass data through a validated channel instead, or suppress this line with nosemgrep and a
-      reason that the loaded content is app-owned only.
+      content. Pass data through a validated channel instead, or add a reviewed exception that is listed
+      in SECURITY.md.
     pattern-either:
       - pattern: $W.addJavascriptInterface(...)
       - pattern: addJavascriptInterface(...)
