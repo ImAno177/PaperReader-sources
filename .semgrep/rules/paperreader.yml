@@ -96,7 +96,7 @@ rules:
       XML namespace identifiers and the exact DOI and arXiv identifier prefixes are not requests and are
       excluded.
     patterns:
-      - pattern-regex: '"http://[^"\s]*"'
+      - pattern-regex: '(?i)"http://[^"\s]*"'
       - pattern-not-regex: '"http://(schemas\.android\.com|www\.w3\.org|xml\.org|apache\.org|arxiv\.org/schemas)(/|")'
       - pattern-not-regex: '"http://(doi\.org/|dx\.doi\.org/|arxiv\.org/abs/)"'
     paths:

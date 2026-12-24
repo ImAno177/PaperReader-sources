@@ -99,6 +99,10 @@ class PaperReaderRuleFixtures(private val webView: WebView, private val context:
         "http://www.w3.org.attacker.example/x",
         // ruleid: paperreader-cleartext-http-url
         "http://schemas.android.com.evil.test",
+        // ruleid: paperreader-cleartext-http-url
+        "HTTP://example.org/upper",
+        // ruleid: paperreader-cleartext-http-url
+        "Http://www.w3.org.evil.test/",
         // ok: paperreader-cleartext-http-url
         "http://www.w3.org/2000/svg",
         // ok: paperreader-cleartext-http-url
