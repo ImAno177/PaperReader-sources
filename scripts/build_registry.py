@@ -73,7 +73,7 @@ SOURCES = (
         "displayName": "OpenReview",
         "providerId": "openreview",
         "minimumRequestIntervalMillis": 3000,
-        "sourceCapabilities": ["search", "pdf_link"],
+        "sourceCapabilities": ["search"],
         "sourceRoles": ["content_source"],
         "sourceIdentifierTypes": [],
         "sourceSupportedSorts": ["relevance"],

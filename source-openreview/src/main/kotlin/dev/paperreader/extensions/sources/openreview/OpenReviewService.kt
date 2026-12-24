@@ -28,7 +28,7 @@ class OpenReviewService : PaperSourceService() {
         providerId = "openreview",
         displayName = "OpenReview",
         minimumRequestIntervalMillis = 3_000,
-        capabilities = setOf(SourceCapability.SEARCH, SourceCapability.PDF_LINK),
+        capabilities = setOf(SourceCapability.SEARCH),
         roles = setOf(SourceRole.CONTENT_SOURCE),
         identifierLookupTypes = emptySet(),
         supportedSorts = setOf(SourceSearchSort.RELEVANCE),
