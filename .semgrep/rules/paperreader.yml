@@ -61,6 +61,14 @@ rules:
       - pattern: dalvik.system.PathClassLoader(...)
       - pattern: InMemoryDexClassLoader(...)
       - pattern: dalvik.system.InMemoryDexClassLoader(...)
+      - pattern: BaseDexClassLoader(...)
+      - pattern: dalvik.system.BaseDexClassLoader(...)
+      - pattern: DelegateLastClassLoader(...)
+      - pattern: dalvik.system.DelegateLastClassLoader(...)
+      - pattern: DexFile(...)
+      - pattern: dalvik.system.DexFile(...)
+      - pattern: DexFile.loadDex(...)
+      - pattern: dalvik.system.DexFile.loadDex(...)
     paths:
       exclude:
         - "**/src/test/**"
@@ -89,7 +97,7 @@ rules:
       excluded.
     patterns:
       - pattern-regex: '"http://[^"\s]*"'
-      - pattern-not-regex: '"http://(schemas\.android\.com|www\.w3\.org|xml\.org|apache\.org|arxiv\.org/schemas/)'
+      - pattern-not-regex: '"http://(schemas\.android\.com|www\.w3\.org|xml\.org|apache\.org|arxiv\.org/schemas)(/|")'
       - pattern-not-regex: '"http://(doi\.org/|dx\.doi\.org/|arxiv\.org/abs/)"'
     paths:
       exclude:
@@ -181,7 +189,7 @@ rules:
       - pattern: Cipher.getInstance($T)
       - metavariable-regex:
           metavariable: $T
-          regex: '(?i)^"(AES|DES|[^"]*/ECB(/[^"]*)?)"$'
+          regex: '(?i)^"(AES|DES|DESede|RC4|ARCFOUR|Blowfish)"$|^"(DES|DESede|Blowfish)/[^"]*"$|^"[^"]*/ECB(/[^"]*)?"$'
     paths:
       exclude:
         - "**/src/test/**"

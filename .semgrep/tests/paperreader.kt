@@ -1,7 +1,10 @@
 import android.content.Context
 import android.webkit.WebSettings
 import android.webkit.WebView
+import dalvik.system.BaseDexClassLoader
+import dalvik.system.DelegateLastClassLoader
 import dalvik.system.DexClassLoader
+import dalvik.system.DexFile
 import dalvik.system.InMemoryDexClassLoader
 import dalvik.system.PathClassLoader
 import java.security.MessageDigest
@@ -56,6 +59,22 @@ class PaperReaderRuleFixtures(private val webView: WebView, private val context:
         InMemoryDexClassLoader(buffer, parent)
         // ruleid: paperreader-dynamic-code-loading
         dalvik.system.InMemoryDexClassLoader(buffer, parent)
+        // ruleid: paperreader-dynamic-code-loading
+        BaseDexClassLoader(path, dir, parent)
+        // ruleid: paperreader-dynamic-code-loading
+        dalvik.system.BaseDexClassLoader(path, dir, parent)
+        // ruleid: paperreader-dynamic-code-loading
+        DelegateLastClassLoader(path, parent)
+        // ruleid: paperreader-dynamic-code-loading
+        dalvik.system.DelegateLastClassLoader(path, parent)
+        // ruleid: paperreader-dynamic-code-loading
+        DexFile(path)
+        // ruleid: paperreader-dynamic-code-loading
+        dalvik.system.DexFile(path)
+        // ruleid: paperreader-dynamic-code-loading
+        DexFile.loadDex(path, dir.absolutePath, 0)
+        // ruleid: paperreader-dynamic-code-loading
+        dalvik.system.DexFile.loadDex(path, dir.absolutePath, 0)
         // ok: paperreader-dynamic-code-loading
         parent.loadClass("dev.paperreader.app.Example")
     }
@@ -76,6 +95,10 @@ class PaperReaderRuleFixtures(private val webView: WebView, private val context:
         "http://arxiv.org/abs/2401.00001",
         // ruleid: paperreader-cleartext-http-url
         "http://dx.doi.org/10.1000/xyz",
+        // ruleid: paperreader-cleartext-http-url
+        "http://www.w3.org.attacker.example/x",
+        // ruleid: paperreader-cleartext-http-url
+        "http://schemas.android.com.evil.test",
         // ok: paperreader-cleartext-http-url
         "http://www.w3.org/2000/svg",
         // ok: paperreader-cleartext-http-url
@@ -122,6 +145,16 @@ class PaperReaderRuleFixtures(private val webView: WebView, private val context:
         Cipher.getInstance("AES/ECB")
         // ruleid: paperreader-weak-cipher
         Cipher.getInstance("DES")
+        // ruleid: paperreader-weak-cipher
+        Cipher.getInstance("DESede")
+        // ruleid: paperreader-weak-cipher
+        Cipher.getInstance("RC4")
+        // ruleid: paperreader-weak-cipher
+        Cipher.getInstance("ARCFOUR")
+        // ruleid: paperreader-weak-cipher
+        Cipher.getInstance("Blowfish")
+        // ruleid: paperreader-weak-cipher
+        Cipher.getInstance("DESede/CBC/PKCS5Padding")
         // ok: paperreader-weak-cipher
         Cipher.getInstance("AES/GCM/NoPadding")
         // ok: paperreader-weak-cipher
@@ -144,6 +177,8 @@ class PaperReaderRuleFixtures(private val webView: WebView, private val context:
         val allowAll = HostnameVerifier { _, _ -> true }
         // ruleid: paperreader-trust-all-hostnames
         val allowNamed = HostnameVerifier { host, session -> true }
+        // ruleid: paperreader-trust-all-hostnames
+        val typedAllowAll: HostnameVerifier = HostnameVerifier { _, _ -> true }
         // ok: paperreader-trust-all-hostnames
         val checked = HostnameVerifier { host, _ -> host == "example.org" }
         val allowObject = object : HostnameVerifier {
