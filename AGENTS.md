@@ -15,6 +15,8 @@ the source repository.
 
 - Put each provider in its own `source-*` Android application module, except `source-common`, which
   is a library. A provider runs in its own package and UID, so its failures stay in its process.
+- `samples/` holds the educational extensions. Keep them independent of `source-common`, so that an
+  author can copy one module. Never add them to `SOURCES`, because that would publish them.
 - `source-common` owns only Binder, caller verification, bounded HTTP transport, cancellation, and
   rate gating. Provider request construction and parsing stay in the provider module, so an
   upstream API change does not touch shared code.

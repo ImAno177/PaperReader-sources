@@ -1,0 +1,16 @@
+{
+  "status": "ok",
+  "message-type": "work",
+  "message": {
+    "DOI": "10.5555/Sample.2024",
+    "title": ["  A sample work  "],
+    "author": [
+      {"given": "Ada", "family": "Example"},
+      {"family": "Mononym"}
+    ],
+    "subject": ["Computer Science", " "],
+    "is-referenced-by-count": 7,
+    "published-online": {"date-parts": [[2024, 3, 9]]},
+    "issued": {"date-parts": [[2023, 1, 1]]}
+  }
+}

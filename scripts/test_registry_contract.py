@@ -216,6 +216,28 @@ class RegistryContractTest(unittest.TestCase):
             self.assertEqual(2, generated["minimumHostApi"], module)
             self.assertEqual(2, generated["maximumHostApi"], module)
 
+    def test_samples_match_the_contract_and_stay_out_of_the_registry(self) -> None:
+        for kind in ("source", "theme"):
+            sample = ROOT / "samples" / kind
+            package = f"dev.paperreader.extensions.sample.{kind}"
+            gradle = (sample / "build.gradle.kts").read_text(encoding="utf-8")
+            self.assertIn(f'applicationId = "{package}"', gradle)
+            self.assertNotIn(":source-common", gradle)
+            self.assertNotIn(package, {registry["packageName"] for registry in SOURCES})
+
+            service = ET.parse(sample / "src/main/AndroidManifest.xml").getroot().find("./application/service")
+            self.assertIsNotNone(service, kind)
+            self.assertEqual("true", service.get(f"{{{ANDROID}}}exported"), kind)
+            self.assertEqual(f":{kind}", service.get(f"{{{ANDROID}}}process"), kind)
+            actions = {node.get(f"{{{ANDROID}}}name") for node in service.findall("./intent-filter/action")}
+            self.assertEqual({f"dev.paperreader.extensions.api.action.PAPER_{kind.upper()}"}, actions)
+            metadata = {
+                item.get(f"{{{ANDROID}}}name"): item.get(f"{{{ANDROID}}}value")
+                for item in service.findall("./meta-data")
+            }
+            self.assertEqual(str(EXTENSION_API_VERSION), metadata.get("dev.paperreader.extensions.API_VERSION"))
+            self.assertEqual(kind, metadata.get("dev.paperreader.extensions.KIND"))
+
     def test_source_modules_are_unique_and_documented(self) -> None:
         modules = [registry["module"] for registry in SOURCES]
         self.assertEqual(len(modules), len(set(modules)))
