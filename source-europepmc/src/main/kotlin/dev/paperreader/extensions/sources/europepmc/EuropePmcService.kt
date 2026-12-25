@@ -1,5 +1,6 @@
 package dev.paperreader.extensions.sources.europepmc
 
+import dev.paperreader.extensions.api.PaperExtensionContract
 import dev.paperreader.extensions.api.SourceCapability
 import dev.paperreader.extensions.api.SourceExtensionDescriptor
 import dev.paperreader.extensions.api.SourceGetPaperRequest
@@ -94,6 +95,7 @@ class EuropePmcService : PaperSourceService() {
             ?: return null
         val title = value["title"]?.jsonPrimitive?.contentOrNull
             ?.trim()
+            ?.take(PaperExtensionContract.MAX_TITLE_CHARACTERS)
             ?.takeIf(String::isNotBlank)
             ?: return null
         val doi = value["doi"]?.jsonPrimitive?.contentOrNull?.normalizeDoi()
@@ -126,15 +128,17 @@ class EuropePmcService : PaperSourceService() {
         return SourcePaperRecord(
             providerRecordId = "${source.lowercase()}:${id.lowercase()}",
             title = title,
-            abstractText = value["abstractText"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotBlank),
-            authors = authors.take(100),
+            abstractText = value["abstractText"]?.jsonPrimitive?.contentOrNull?.trim()
+                ?.take(PaperExtensionContract.MAX_ABSTRACT_CHARACTERS)
+                ?.takeIf(String::isNotBlank),
+            authors = authors.take(100).map { it.take(256) },
             doi = doi,
             pmid = pmid,
             pmcid = pmcid,
             publishedDate = publishedDate,
             manifestations = listOf(
                 SourceManifestation(
-                    type = "version_of_record",
+                    type = if (source == "PPR") "preprint" else "version_of_record",
                     landingPageUrl = "https://europepmc.org/article/$source/$id",
                     pdfUrl = pdfUrl,
                     publishedDate = publishedDate,

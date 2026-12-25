@@ -122,6 +122,39 @@ class ArxivServiceTest {
         assertFalse(sanitized.bodyHtml.contains("<script", ignoreCase = true))
     }
 
+    @Test
+    fun `labelled identifiers and paper URLs normalize to an exact arXiv ID`() {
+        listOf(
+            "arxiv:1706.03762",
+            "arXiv: 1706.03762",
+            " 1706.03762 ",
+            "https://arxiv.org/pdf/1706.03762.pdf",
+            "https://www.arxiv.org/html/1706.03762#S1",
+        ).forEach { raw -> assertEquals(raw, "1706.03762", with(ArxivService) { raw.normalizeArxivId() }) }
+        assertEquals(null, with(ArxivService) { "attention is all you need".normalizeArxivId() })
+    }
+
+    @Test
+    fun `oversized atom fields are bounded instead of failing the page`() {
+        val xml = resource("arxiv-response.xml")
+            .replace(Regex("(?s)(<entry>.*?<title>).*?(</title>)"), "$1${"t".repeat(513)}$2")
+
+        assertEquals(512, ArxivService.parse(xml).single().title.length)
+    }
+
+    @Test
+    fun `figures resolve against the document base element`() {
+        val html = resource("arxiv-readable.html")
+            .replace("<head>", "<head><base href=\"/html/2501.04510v2/\">")
+            .replace("src=\"2501.04510v2/figure.png\"", "src=\"figure.png\"")
+
+        val sanitized = requireNotNull(
+            ArxivReadableDocumentSanitizer().sanitize(html, "https://arxiv.org/html/2501.04510v2"),
+        )
+
+        assertEquals("https://arxiv.org/html/2501.04510v2/figure.png", sanitized.assets.single().sourceUrl)
+    }
+
     private fun resource(name: String): String =
         requireNotNull(javaClass.getResource("/$name")).readText()
 

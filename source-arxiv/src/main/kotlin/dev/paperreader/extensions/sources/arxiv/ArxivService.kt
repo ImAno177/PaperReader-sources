@@ -1,5 +1,6 @@
 package dev.paperreader.extensions.sources.arxiv
 
+import dev.paperreader.extensions.api.PaperExtensionContract
 import dev.paperreader.extensions.api.SourceCapability
 import dev.paperreader.extensions.api.SourceExtensionDescriptor
 import dev.paperreader.extensions.api.SourceGetPaperRequest
@@ -159,7 +160,10 @@ class ArxivService : PaperSourceService() {
         return (0 until entries.length).mapNotNull { index ->
             val entry = entries.item(index) as Element
             val id = entry.text("id")?.normalizeArxivId() ?: return@mapNotNull null
-            val title = entry.text("title")?.clean()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            val title = entry.text("title")?.clean()
+                ?.take(PaperExtensionContract.MAX_TITLE_CHARACTERS)
+                ?.takeIf(String::isNotBlank)
+                ?: return@mapNotNull null
             val publishedDate = entry.text("published")?.take(10)?.takeIf(ISO_DATE::matches)
             val links = entry.getElementsByTagNameNS(ATOM_NAMESPACE, "link")
             val linkElements = (0 until links.length).map { links.item(it) as Element }
@@ -172,19 +176,22 @@ class ArxivService : PaperSourceService() {
             }?.getAttribute("href")?.takeIf(String::isNotBlank) ?: "https://arxiv.org/pdf/$id.pdf"
             val authors = entry.getElementsByTagNameNS(ATOM_NAMESPACE, "author").let { nodes ->
                 (0 until nodes.length).mapNotNull { authorIndex ->
-                    (nodes.item(authorIndex) as Element).text("name")?.clean()?.takeIf(String::isNotBlank)
+                    (nodes.item(authorIndex) as Element).text("name")?.clean()?.take(256)?.takeIf(String::isNotBlank)
                 }
             }
 
             val subjects = entry.getElementsByTagNameNS(ATOM_NAMESPACE, "category").let { nodes ->
                 (0 until nodes.length).mapNotNullTo(linkedSetOf()) { categoryIndex ->
-                    (nodes.item(categoryIndex) as Element).getAttribute("term").trim().takeIf(String::isNotBlank)
+                    (nodes.item(categoryIndex) as Element).getAttribute("term")
+                        .trim().take(256).takeIf(String::isNotBlank)
                 }
             }
             SourcePaperRecord(
                 providerRecordId = id,
                 title = title,
-                abstractText = entry.text("summary")?.clean()?.takeIf(String::isNotBlank),
+                abstractText = entry.text("summary")?.clean()
+                    ?.take(PaperExtensionContract.MAX_ABSTRACT_CHARACTERS)
+                    ?.takeIf(String::isNotBlank),
                 authors = authors.take(100),
                 subjects = subjects.take(100).toSet(),
                 doi = entry.text("doi", ARXIV_NAMESPACE)?.normalizeDoi(),
@@ -252,11 +259,12 @@ class ArxivService : PaperSourceService() {
 
     private fun String.clean(): String = replace(Regex("\\s+"), " ").trim()
 
-    private fun String.normalizeArxivId(): String? {
+    fun String.normalizeArxivId(): String? {
         val value = trim()
-            .substringAfter("arxiv.org/abs/", this)
-            .removePrefix("arXiv:")
+            .replace(ARXIV_PREFIX, "")
             .substringBefore('?')
+            .substringBefore('#')
+            .replace(PDF_SUFFIX, "")
         return value.takeIf(ARXIV_ID::matches)
     }
 
@@ -276,6 +284,11 @@ class ArxivService : PaperSourceService() {
         val ISO_DATE = Regex("\\d{4}-\\d{2}-\\d{2}")
         val DOI = Regex("10\\.\\d{4,9}/\\S+", RegexOption.IGNORE_CASE)
         val SUBJECT_CODE = Regex("\\(([A-Za-z0-9.-]+)\\)")
+        val ARXIV_PREFIX = Regex(
+            "^(?:arxiv:\\s*|https?://(?:www\\.|export\\.)?arxiv\\.org/(?:abs|html|pdf)/)",
+            RegexOption.IGNORE_CASE,
+        )
+        val PDF_SUFFIX = Regex("\\.pdf$", RegexOption.IGNORE_CASE)
         val ARXIV_ID = Regex(
             "(?:\\d{4}\\.\\d{4,5}|[a-z][a-z0-9.-]*/\\d{7})(?:v\\d+)?",
             RegexOption.IGNORE_CASE,

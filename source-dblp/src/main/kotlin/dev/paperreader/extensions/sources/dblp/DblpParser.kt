@@ -22,6 +22,7 @@ internal object DblpParser {
     private const val MAX_URL_CHARACTERS = 2_048
 
     private val DOI = Regex("10\\.\\d{4,9}/\\S+", RegexOption.IGNORE_CASE)
+    private val HOMONYM_NUMBER = Regex("\\s+\\d{4}$")
     private val ARXIV_ID = Regex(
         "(?:\\d{4}\\.\\d{4,5}|[a-z][a-z0-9.-]*/\\d{7})(?:v\\d+)?",
         RegexOption.IGNORE_CASE,
@@ -56,11 +57,15 @@ internal object DblpParser {
 
     private fun entryFromJson(info: JsonObject): DblpEntry = DblpEntry(
         key = info["key"].text(),
-        title = info["title"].text(),
-        authors = ((info["authors"] as? JsonObject)?.get("author")).elements().mapNotNull { it.text() },
-        electronicEditions = info["ee"].elements().mapNotNull { it.text() },
-        doi = info["doi"].text(),
+        title = info["title"].text()?.unescape(),
+        authors = ((info["authors"] as? JsonObject)?.get("author")).elements().mapNotNull { it.text()?.unescape() },
+        electronicEditions = info["ee"].elements().mapNotNull { it.text()?.unescape() },
+        doi = info["doi"].text()?.unescape(),
     )
+
+    /** dblp escapes the XML special characters inside its JSON strings. */
+    private fun String.unescape(): String = replace("&lt;", "<").replace("&gt;", ">")
+        .replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 
     private fun parseXml(body: String): Document = try {
         DocumentBuilderFactory.newInstance().apply {
@@ -109,7 +114,8 @@ internal object DblpParser {
                 providerRecordId = recordKey,
                 title = recordTitle,
                 authors = authors
-                    .mapNotNull { it.trim().takeIf { name -> name.isNotEmpty() && name.length <= MAX_AUTHOR_CHARACTERS } }
+                    .map { it.trim().replace(HOMONYM_NUMBER, "") }
+                    .filter { it.isNotEmpty() && it.length <= MAX_AUTHOR_CHARACTERS }
                     .take(PaperExtensionContract.MAX_AUTHORS),
                 doi = dois.distinct().singleOrNull(),
                 arxivId = arxivIds.distinct().singleOrNull(),

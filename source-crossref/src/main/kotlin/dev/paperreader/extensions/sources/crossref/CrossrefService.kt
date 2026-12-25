@@ -1,5 +1,6 @@
 package dev.paperreader.extensions.sources.crossref
 
+import dev.paperreader.extensions.api.PaperExtensionContract
 import dev.paperreader.extensions.api.SourceCapability
 import dev.paperreader.extensions.api.SourceExtensionDescriptor
 import dev.paperreader.extensions.api.SourceGetPaperRequest
@@ -13,6 +14,7 @@ import dev.paperreader.extensions.api.SourceSearchSort
 import dev.paperreader.extensions.sources.common.PaperSourceService
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.time.LocalDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -66,6 +68,7 @@ class CrossrefService : PaperSourceService() {
         require(doi == requestedDoi) { "Crossref returned a different DOI" }
         val title = root["title"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull
             ?.let(::plainText)
+            ?.take(PaperExtensionContract.MAX_TITLE_CHARACTERS)
             ?.takeIf(String::isNotBlank)
             ?: return null
         val authors = root["author"]?.jsonArray.orEmpty().mapNotNull { element ->
@@ -88,8 +91,9 @@ class CrossrefService : PaperSourceService() {
             title = title,
             abstractText = root["abstract"]?.jsonPrimitive?.contentOrNull
                 ?.let(::plainText)
+                ?.take(PaperExtensionContract.MAX_ABSTRACT_CHARACTERS)
                 ?.takeIf(String::isNotBlank),
-            authors = authors.take(100),
+            authors = authors.take(100).map { it.take(256) },
             subjects = subjects.take(100).toSet(),
             doi = doi,
             publishedDate = publishedDate,
@@ -101,7 +105,7 @@ class CrossrefService : PaperSourceService() {
         val year = parts.getOrNull(0)?.jsonPrimitive?.intOrNull?.takeIf { it in 1..9999 } ?: return null
         val month = parts.getOrNull(1)?.jsonPrimitive?.intOrNull?.takeIf { it in 1..12 } ?: 1
         val day = parts.getOrNull(2)?.jsonPrimitive?.intOrNull?.takeIf { it in 1..31 } ?: 1
-        return "%04d-%02d-%02d".format(year, month, day)
+        return runCatching { LocalDate.of(year, month, day).toString() }.getOrNull()
     }
 
     private fun plainText(value: String): String = Jsoup.parse(value).text().trim()

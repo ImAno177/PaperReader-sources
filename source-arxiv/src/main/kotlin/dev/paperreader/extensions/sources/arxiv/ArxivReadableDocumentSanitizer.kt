@@ -30,6 +30,8 @@ internal class ArxivReadableDocumentSanitizer {
         val sourceUri = runCatching { URI(sourceUrl) }.getOrNull() ?: return null
         if (sourceUri.scheme != "https" || sourceUri.host != "arxiv.org" || sourceUri.fragment != null) return null
         val parsed = Jsoup.parse(rawHtml, sourceUrl)
+        parsed.select("img[src]").forEach { it.attr("src", it.absUrl("src")) }
+        parsed.select("object[data]").forEach { it.attr("data", it.absUrl("data")) }
         val article = parsed.selectFirst("article.ltx_document")?.clone() ?: return null
         if (article.text().length < MINIMUM_ARTICLE_TEXT_LENGTH) return null
         normalizeAuthorLayout(article)

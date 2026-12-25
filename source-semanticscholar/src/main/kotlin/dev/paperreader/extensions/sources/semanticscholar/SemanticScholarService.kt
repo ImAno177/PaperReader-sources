@@ -1,5 +1,6 @@
 package dev.paperreader.extensions.sources.semanticscholar
 
+import dev.paperreader.extensions.api.PaperExtensionContract
 import dev.paperreader.extensions.api.SourceCapability
 import dev.paperreader.extensions.api.SourceExtensionDescriptor
 import dev.paperreader.extensions.api.SourceGetPaperRequest
@@ -15,6 +16,7 @@ import dev.paperreader.extensions.api.SourceSearchSort
 import dev.paperreader.extensions.sources.common.PaperSourceService
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.time.LocalDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -114,30 +116,32 @@ class SemanticScholarService : PaperSourceService() {
             ?: return null
         val title = value["title"].text()
             ?.trim()
-            ?.takeIf(String::isNotBlank)
+            ?.takeIf { it.isNotBlank() && it.length <= PaperExtensionContract.MAX_TITLE_CHARACTERS }
             ?: return null
         val externalIds = value["externalIds"] as? JsonObject
         val doi = externalIds?.get("DOI").text()?.normalizeDoi()
         val arxivId = externalIds?.get("ArXiv").text()
             ?.trim()
-            ?.takeIf(String::isNotBlank)
+            ?.takeIf(ARXIV_ID::matches)
         val pmid = externalIds?.get("PubMed").text()
             ?.takeIf { it.matches(Regex("[1-9]\\d{0,9}")) }
         val pmcid = externalIds?.get("PubMedCentral").text()
             ?.uppercase()
             ?.takeIf { it.matches(Regex("PMC[1-9]\\d{0,9}")) }
         val publishedDate = value["publicationDate"].text()
-            ?.takeIf(ISO_DATE::matches)
+            ?.takeIf { ISO_DATE.matches(it) && runCatching { LocalDate.parse(it) }.isSuccess }
             ?: value["year"].int()
                 ?.takeIf { it in 1..9999 }
-                ?.let { "%04d-01-01".format(it) }
+                ?.let { LocalDate.of(it, 1, 1).toString() }
         val authors = (value["authors"] as? JsonArray).orEmpty().mapNotNull { author ->
-            (author as? JsonObject)?.get("name").text()?.trim()?.takeIf(String::isNotBlank)
+            (author as? JsonObject)?.get("name").text()?.trim()
+                ?.takeIf { it.isNotBlank() && it.length <= MAX_AUTHOR_CHARACTERS }
         }
         return SourcePaperRecord(
             providerRecordId = id,
             title = title,
-            abstractText = value["abstract"].text()?.trim()?.takeIf(String::isNotBlank),
+            abstractText = value["abstract"].text()?.trim()
+                ?.takeIf { it.isNotBlank() && it.length <= PaperExtensionContract.MAX_ABSTRACT_CHARACTERS },
             authors = authors.take(100),
             doi = doi,
             arxivId = arxivId,
@@ -204,6 +208,8 @@ class SemanticScholarService : PaperSourceService() {
         const val BASE = "https://api.semanticscholar.org/graph/v1"
         const val PAPER_FIELDS = "paperId,title,abstract,authors,year,publicationDate,externalIds,citationCount"
         val PAPER_ID = Regex("[0-9a-fA-F]{40}")
+        const val MAX_AUTHOR_CHARACTERS = 256
+        val ARXIV_ID = Regex("(?:\\d{4}\\.\\d{4,5}|[a-z][a-z0-9.-]*/\\d{7})(?:v\\d+)?", RegexOption.IGNORE_CASE)
         val ARXIV_VERSION_SUFFIX = Regex("v\\d+$")
         val ISO_DATE = Regex("\\d{4}-\\d{2}-\\d{2}")
         val TITLE_STOP_WORDS = setOf("a", "an", "all", "and", "for", "in", "is", "of", "on", "the", "to", "you")

@@ -11,6 +11,30 @@ import org.junit.Test
 
 class SemanticScholarServiceTest {
     @Test
+    fun `oversized or invalid fields never fail the page`() {
+        fun cited(n: Int, fields: String) = """{"citedPaper":{"paperId":"${"$n".repeat(40)}",$fields}}"""
+        val page = SemanticScholarService.relatedPapersPage(
+            "request-1",
+            SourcePaperRelation.REFERENCES,
+            offset = 0,
+            limit = 20,
+            root = Json.parseToJsonElement(
+                """{"data":[${cited(1, """"title":"${"t".repeat(513)}"""")},
+                ${cited(2, """"title":"Long abstract","abstract":"${"a".repeat(32_769)}"""")},
+                ${cited(3, """"title":"Long author","authors":[{"name":"${"n".repeat(257)}"},{"name":"Ada"}]""")},
+                ${cited(4, """"title":"Bad arXiv","externalIds":{"ArXiv":"not-an-id"}""")},
+                ${cited(5, """"title":"Bad date","publicationDate":"2021-02-30"""")}]}""",
+            ),
+        )
+
+        assertEquals(listOf("Long abstract", "Long author", "Bad arXiv", "Bad date"), page.records.map { it.title })
+        assertNull(page.records[0].abstractText)
+        assertEquals(listOf("Ada"), page.records[1].authors)
+        assertNull(page.records[2].arxivId)
+        assertNull(page.records[3].publishedDate)
+    }
+
+    @Test
     fun `title shaped natural language uses closest title matching`() {
         assertEquals(true, SemanticScholarService.isTitleLikeQuery("attention is all you need"))
         assertEquals(false, SemanticScholarService.isTitleLikeQuery("graph neural networks"))
