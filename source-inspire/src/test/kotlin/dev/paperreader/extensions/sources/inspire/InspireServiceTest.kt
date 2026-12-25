@@ -35,7 +35,8 @@ class InspireServiceTest {
         assertEquals("1207.7214", record.arxivId)
         assertEquals("10.1016/j.physletb.2012.08.020", record.doi)
         assertEquals(18186, record.citationCount)
-        assertEquals("2012-07-01", record.publishedDate)
+        assertNull(record.publishedDate)
+        assertEquals(2012, record.publicationYear)
         assertEquals(
             setOf("Experiment-HEP", "hep-ex", "Higgs particle: mass: measured", "Higgs boson"),
             record.subjects,
@@ -88,9 +89,9 @@ class InspireServiceTest {
     }
 
     @Test
-    fun `partial publication dates are normalized and invalid dates are not invented`() {
-        assertEquals("2012-07-01", InspireService.isoDate("2012-07"))
-        assertEquals("2012-01-01", InspireService.isoDate("2012"))
+    fun `partial publication dates keep only the year and invalid dates are not invented`() {
+        assertNull(InspireService.isoDate("2012-07"))
+        assertNull(InspireService.isoDate("2012"))
         assertEquals("2012-07-01", InspireService.isoDate("2012-07-01"))
         assertNull(InspireService.isoDate("2012-02-30"))
         assertNull(InspireService.isoDate("12-07"))
@@ -103,6 +104,7 @@ class InspireServiceTest {
             ),
         )
         assertEquals("2011-03-04", fallback.publishedDate)
+        assertNull(fallback.publicationYear)
     }
 
     @Test

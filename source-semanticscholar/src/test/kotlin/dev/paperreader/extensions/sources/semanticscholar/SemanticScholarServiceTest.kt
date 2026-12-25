@@ -11,6 +11,50 @@ import org.junit.Test
 
 class SemanticScholarServiceTest {
     @Test
+    fun `title match is used only when the title is the query`() {
+        fun same(query: String, title: String) = SemanticScholarService.isSameTitle(query, title)
+
+        assertEquals(true, same("attention is all you need", "Attention Is All You Need"))
+        assertEquals(true, same("Segment anything in 3D", "Segment Anything in 3D: with NeRFs"))
+        assertEquals(false, same("deep learning for protein folding", "Deep learning for protein structure prediction"))
+    }
+
+    @Test
+    fun `numeric PubMed Central ID gains its prefix`() {
+        val record = SemanticScholarService.record(
+            Json.parseToJsonElement(
+                """{"paperId":"${"a".repeat(40)}","title":"T","externalIds":{"PubMedCentral":"2323736"}}""",
+            ),
+        )
+
+        assertEquals("PMC2323736", requireNotNull(record).pmcid)
+    }
+
+    @Test
+    fun `oversized or invalid fields never fail the page`() {
+        fun cited(n: Int, fields: String) = """{"citedPaper":{"paperId":"${"$n".repeat(40)}",$fields}}"""
+        val page = SemanticScholarService.relatedPapersPage(
+            "request-1",
+            SourcePaperRelation.REFERENCES,
+            offset = 0,
+            limit = 20,
+            root = Json.parseToJsonElement(
+                """{"data":[${cited(1, """"title":"${"t".repeat(513)}"""")},
+                ${cited(2, """"title":"Long abstract","abstract":"${"a".repeat(32_769)}"""")},
+                ${cited(3, """"title":"Long author","authors":[{"name":"${"n".repeat(257)}"},{"name":"Ada"}]""")},
+                ${cited(4, """"title":"Bad arXiv","externalIds":{"ArXiv":"not-an-id"}""")},
+                ${cited(5, """"title":"Bad date","publicationDate":"2021-02-30"""")}]}""",
+            ),
+        )
+
+        assertEquals(listOf("Long abstract", "Long author", "Bad arXiv", "Bad date"), page.records.map { it.title })
+        assertNull(page.records[0].abstractText)
+        assertEquals(listOf("Ada"), page.records[1].authors)
+        assertNull(page.records[2].arxivId)
+        assertNull(page.records[3].publishedDate)
+    }
+
+    @Test
     fun `title shaped natural language uses closest title matching`() {
         assertEquals(true, SemanticScholarService.isTitleLikeQuery("attention is all you need"))
         assertEquals(false, SemanticScholarService.isTitleLikeQuery("graph neural networks"))
@@ -131,7 +175,8 @@ class SemanticScholarServiceTest {
         )
         assertEquals("10.1000/citing.paper", page.records.first().doi)
         assertEquals("Ada Example", page.records.first().authors.single())
-        assertEquals("2022-01-01", page.records.last().publishedDate)
+        assertNull(page.records.last().publishedDate)
+        assertEquals(2022, page.records.last().publicationYear)
         assertNull(page.nextCursor)
     }
 
@@ -215,14 +260,14 @@ class SemanticScholarServiceTest {
     }
 
     @Test
-    fun `PMCID identifier maps to a PubMed Central lookup ID in upper case`() {
+    fun `PMCID identifier maps to a bare PubMed Central lookup number`() {
         val url = SemanticScholarService.relatedPapersUrl(
             relatedRequest(SourcePaperRelation.CITATIONS, SourceIdentifierType.PMCID, "pmc9999"),
             offset = 0,
         )
 
         assertEquals(
-            "https://api.semanticscholar.org/graph/v1/paper/PMCID%3APMC9999/citations?offset=0&limit=10&fields=$FIELDS",
+            "https://api.semanticscholar.org/graph/v1/paper/PMCID%3A9999/citations?offset=0&limit=10&fields=$FIELDS",
             url,
         )
     }

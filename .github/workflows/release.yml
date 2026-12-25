@@ -246,7 +246,7 @@ jobs:
               print(f"BUILD_TOOLS_VERSION={versions['buildTools']}", file=output)
           subprocess.run([
               "sdkmanager",
-              f"platforms;android-{versions['compileSdk']}.0",
+              f"platforms;android-{versions['compileSdk']}.{versions.get('compileSdkMinor', '0')}",
               f"build-tools;{versions['buildTools']}",
           ], check=True)
           PY
@@ -316,7 +316,7 @@ jobs:
       - name: Generate source SBOM
         env:
           SOURCE_VERSION: ${{ inputs.version_name }}
-        run: syft dir:. -o spdx-json=dist/paperreader-sources-$SOURCE_VERSION.spdx.json
+        run: syft dir:. --exclude './samples/**' -o spdx-json=dist/paperreader-sources-$SOURCE_VERSION.spdx.json
       - name: Publish source release assets
         env:
           GH_TOKEN: ${{ github.token }}

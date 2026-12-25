@@ -1,5 +1,6 @@
 package dev.paperreader.extensions.sources.crossref
 
+import dev.paperreader.extensions.api.PaperExtensionContract
 import dev.paperreader.extensions.api.SourceCapability
 import dev.paperreader.extensions.api.SourceExtensionDescriptor
 import dev.paperreader.extensions.api.SourceGetPaperRequest
@@ -13,6 +14,7 @@ import dev.paperreader.extensions.api.SourceSearchSort
 import dev.paperreader.extensions.sources.common.PaperSourceService
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.time.LocalDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -66,6 +68,7 @@ class CrossrefService : PaperSourceService() {
         require(doi == requestedDoi) { "Crossref returned a different DOI" }
         val title = root["title"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull
             ?.let(::plainText)
+            ?.take(PaperExtensionContract.MAX_TITLE_CHARACTERS)
             ?.takeIf(String::isNotBlank)
             ?: return null
         val authors = root["author"]?.jsonArray.orEmpty().mapNotNull { element ->
@@ -80,29 +83,32 @@ class CrossrefService : PaperSourceService() {
         val subjects = root["subject"]?.jsonArray.orEmpty().mapNotNullTo(linkedSetOf()) {
             it.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotBlank)
         }
-        val publishedDate = root["published-print"]?.jsonObject?.date()
-            ?: root["published-online"]?.jsonObject?.date()
-            ?: root["issued"]?.jsonObject?.date()
+        val dates = listOf("published-print", "published-online", "issued").mapNotNull { root[it]?.jsonObject }
+        val publishedDate = dates.firstNotNullOfOrNull { it.date() }
         return SourcePaperRecord(
             providerRecordId = doi,
             title = title,
             abstractText = root["abstract"]?.jsonPrimitive?.contentOrNull
                 ?.let(::plainText)
+                ?.take(PaperExtensionContract.MAX_ABSTRACT_CHARACTERS)
                 ?.takeIf(String::isNotBlank),
-            authors = authors.take(100),
+            authors = authors.take(100).map { it.take(256) },
             subjects = subjects.take(100).toSet(),
             doi = doi,
             publishedDate = publishedDate,
+            publicationYear = dates.firstNotNullOfOrNull { it.year() }.takeIf { publishedDate == null },
         )
     }
 
     private fun JsonObject.date(): String? {
-        val parts = this["date-parts"]?.jsonArray?.firstOrNull()?.jsonArray ?: return null
-        val year = parts.getOrNull(0)?.jsonPrimitive?.intOrNull?.takeIf { it in 1..9999 } ?: return null
-        val month = parts.getOrNull(1)?.jsonPrimitive?.intOrNull?.takeIf { it in 1..12 } ?: 1
-        val day = parts.getOrNull(2)?.jsonPrimitive?.intOrNull?.takeIf { it in 1..31 } ?: 1
-        return "%04d-%02d-%02d".format(year, month, day)
+        val parts = dateParts().takeIf { it.size == 3 } ?: return null
+        return runCatching { LocalDate.of(parts[0], parts[1], parts[2]).toString() }.getOrNull()
     }
+
+    private fun JsonObject.year(): Int? = dateParts().firstOrNull()?.takeIf { it in 1..9999 }
+
+    private fun JsonObject.dateParts(): List<Int> =
+        this["date-parts"]?.jsonArray?.firstOrNull()?.jsonArray.orEmpty().mapNotNull { it.jsonPrimitive.intOrNull }
 
     private fun plainText(value: String): String = Jsoup.parse(value).text().trim()
 

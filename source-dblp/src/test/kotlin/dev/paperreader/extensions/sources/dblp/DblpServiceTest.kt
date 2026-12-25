@@ -15,6 +15,19 @@ import org.junit.Test
 
 class DblpServiceTest {
     @Test
+    fun `JSON text is unescaped and homonym numbers are dropped`() {
+        val body = """{"result":{"hits":{"@total":"1","hit":[{"info":{"key":"conf/x/Wang24","title":"Q&amp;A at Scale.","year":"2024",
+            "authors":{"author":[{"text":"Wei Wang 0001"},{"text":"Brian O&apos;Neil"}]},
+            "ee":"https://example.org/p?a=1&amp;b=2"}}]}}}"""
+        val record = DblpParser.searchPage("r", limit = 10, offset = 0, body = body).records.single()
+
+        assertEquals("Q&A at Scale.", record.title)
+        assertEquals(2024, record.publicationYear)
+        assertEquals(listOf("Wei Wang", "Brian O'Neil"), record.authors)
+        assertEquals("https://example.org/p?a=1&b=2", record.manifestations.single().landingPageUrl)
+    }
+
+    @Test
     fun `search page maps records with exact DOI and electronic edition manifestations`() {
         val page = DblpParser.searchPage("request-1", limit = 2, offset = 0, body = resource("dblp-search.json"))
 

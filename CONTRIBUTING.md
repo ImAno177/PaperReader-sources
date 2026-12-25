@@ -16,7 +16,7 @@ checkout passed to the build explicitly:
 For a checkout at another location:
 
 ```powershell
-.\gradlew.bat -PpaperReaderSdkPath=$env:PAPERREADER_SDK_PATH testDebugUnitTest lintDebug assembleDebug
+.\gradlew.bat "-PpaperReaderSdkPath=$env:PAPERREADER_SDK_PATH" testDebugUnitTest lintDebug assembleDebug
 ```
 
 Without the property, `settings.gradle.kts` falls back to `PaperReader` and skips the SDK build

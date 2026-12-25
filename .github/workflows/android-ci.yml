@@ -60,7 +60,7 @@ jobs:
               versions = tomllib.load(catalog)["versions"]
           subprocess.run([
               "sdkmanager",
-              f"platforms;android-{versions['compileSdk']}.0",
+              f"platforms;android-{versions['compileSdk']}.{versions.get('compileSdkMinor', '0')}",
               f"build-tools;{versions['buildTools']}",
           ], check=True)
           PY
@@ -132,7 +132,7 @@ jobs:
               versions = tomllib.load(catalog)["versions"]
           subprocess.run([
               "sdkmanager",
-              f"platforms;android-{versions['compileSdk']}.0",
+              f"platforms;android-{versions['compileSdk']}.{versions.get('compileSdkMinor', '0')}",
               f"build-tools;{versions['buildTools']}",
           ], check=True)
           PY
@@ -157,7 +157,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: source-apks-${{ github.sha }}
-          path: source-*/build/outputs/apk/debug/*.apk
+          path: |
+            source-*/build/outputs/apk/debug/*.apk
+            samples/*/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
 

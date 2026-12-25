@@ -1,5 +1,6 @@
 package dev.paperreader.extensions.sources.europepmc
 
+import dev.paperreader.extensions.api.PaperExtensionContract
 import dev.paperreader.extensions.api.SourceCapability
 import dev.paperreader.extensions.api.SourceExtensionDescriptor
 import dev.paperreader.extensions.api.SourceGetPaperRequest
@@ -94,6 +95,7 @@ class EuropePmcService : PaperSourceService() {
             ?: return null
         val title = value["title"]?.jsonPrimitive?.contentOrNull
             ?.trim()
+            ?.take(PaperExtensionContract.MAX_TITLE_CHARACTERS)
             ?.takeIf(String::isNotBlank)
             ?: return null
         val doi = value["doi"]?.jsonPrimitive?.contentOrNull?.normalizeDoi()
@@ -115,26 +117,24 @@ class EuropePmcService : PaperSourceService() {
         }
         val isOpenAccess = value["isOpenAccess"]?.jsonPrimitive?.contentOrNull.equals("Y", ignoreCase = true)
         val pdfUrl = value["fullTextUrlList"]?.jsonObject?.get("fullTextUrl")?.jsonArray.orEmpty()
-            .firstOrNull { link ->
-                link.jsonObject["documentStyle"]?.jsonPrimitive?.contentOrNull.equals("pdf", ignoreCase = true)
-            }
-            ?.jsonObject
-            ?.get("url")
-            ?.jsonPrimitive
-            ?.contentOrNull
-            ?.takeIf { isOpenAccess && it.isTrustedEuropePmcFullTextUrl() }
+            .map { it.jsonObject }
+            .filter { it["documentStyle"]?.jsonPrimitive?.contentOrNull.equals("pdf", ignoreCase = true) }
+            .mapNotNull { it["url"]?.jsonPrimitive?.contentOrNull }
+            .firstOrNull { isOpenAccess && it.isTrustedEuropePmcFullTextUrl() }
         return SourcePaperRecord(
             providerRecordId = "${source.lowercase()}:${id.lowercase()}",
             title = title,
-            abstractText = value["abstractText"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotBlank),
-            authors = authors.take(100),
+            abstractText = value["abstractText"]?.jsonPrimitive?.contentOrNull?.trim()
+                ?.take(PaperExtensionContract.MAX_ABSTRACT_CHARACTERS)
+                ?.takeIf(String::isNotBlank),
+            authors = authors.take(100).map { it.take(256) },
             doi = doi,
             pmid = pmid,
             pmcid = pmcid,
             publishedDate = publishedDate,
             manifestations = listOf(
                 SourceManifestation(
-                    type = "version_of_record",
+                    type = if (source == "PPR") "preprint" else "version_of_record",
                     landingPageUrl = "https://europepmc.org/article/$source/$id",
                     pdfUrl = pdfUrl,
                     publishedDate = publishedDate,
@@ -143,21 +143,23 @@ class EuropePmcService : PaperSourceService() {
         )
     }
 
-    private fun String.exactQuery(): String? {
+    fun String.exactQuery(): String? {
         val value = trim()
         return when {
             value.matches(Regex("(?i)^pmcid:\\s*PMC\\d+$")) ->
                 "PMCID:${value.substringAfter(':').trim().uppercase()}"
             value.matches(Regex("(?i)^(?:pmid:\\s*)?\\d+$")) ->
                 "EXT_ID:${value.substringAfter(':').trim()} AND SRC:MED"
-            value.normalizeDoi() != null -> "DOI:${value.normalizeDoi()}"
+            value.normalizeDoi() != null -> "DOI:\"${value.normalizeDoi()}\""
             else -> null
         }
     }
 
     private fun String.normalizeDoi(): String? = trim()
-        .removePrefix("https://doi.org/")
         .lowercase()
+        .removePrefix("https://doi.org/")
+        .removePrefix("doi:")
+        .trim()
         .takeIf(DOI::matches)
 
     private fun String.isTrustedEuropePmcFullTextUrl(): Boolean = runCatching {

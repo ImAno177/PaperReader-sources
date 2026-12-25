@@ -15,6 +15,8 @@ the source repository.
 
 - Put each provider in its own `source-*` Android application module, except `source-common`, which
   is a library. A provider runs in its own package and UID, so its failures stay in its process.
+- `samples/` holds the educational extensions. Keep them independent of `source-common`, so that an
+  author can copy one module. Never add them to `SOURCES`, because that would publish them.
 - `source-common` owns only Binder, caller verification, bounded HTTP transport, cancellation, and
   rate gating. Provider request construction and parsing stay in the provider module, so an
   upstream API change does not touch shared code.
@@ -38,7 +40,8 @@ the source repository.
   diagnostics, not CI assertions, because upstream data changes without a commit.
 - `scripts/test_registry_contract.py` checks that each `SOURCES` entry matches its descriptor, that
   module names are unique, and that each display name appears in the README table and
-  `THIRD_PARTY_NOTICES.md`. It also checks the signatures and schema of the tracked catalogs.
+  `THIRD_PARTY_NOTICES.md`. It checks that the samples match the contract and stay out of `SOURCES`.
+  It also checks the signatures and schema of the tracked catalogs.
   It does not check that a catalog is current with `SOURCES`.
 
 ## Registry catalogs

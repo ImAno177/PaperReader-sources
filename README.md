@@ -3,7 +3,8 @@
 
 # PaperReader sources
 
-Official source extensions for [PaperReader](https://github.com/ImAno177/PaperReader).
+Official source extensions for [PaperReader](https://github.com/ImAno177/PaperReader), plus sample source
+and theme extensions to start your own.
 
 Status: separate Android APKs over the versioned PaperReader extension API. The host app never loads
 provider code into its own process.
@@ -13,6 +14,7 @@ provider code into its own process.
 - [About the project](#about-the-project)
 - [Built with](#built-with)
 - [Available sources](#available-sources)
+- [Extension samples](#extension-samples)
 - [Getting started](#getting-started)
 - [Usage](#usage)
 - [Release and registry](#release-and-registry)
@@ -39,7 +41,7 @@ same-document assets on a separate lane.
 
 | Area | Technology |
 | --- | --- |
-| Android | Kotlin, min SDK 28, target SDK 36, Android SDK Platform 37 |
+| Android | Kotlin, min SDK 28, target SDK 36, Android SDK Platform 37.1 |
 | Contract | `dev.paperreader:extension-api:0.2.0` over API 2 versioned AIDL |
 | Shared transport | Bounded HTTP, rate gating, cancellation, and caller verification |
 | Build | Gradle wrapper, Java and Kotlin target 17, JDK 21 in CI |
@@ -61,13 +63,19 @@ same-document assets on a separate lane.
 The host can use arXiv and Europe PMC as authoritative discovery fallbacks when they advertise the
 matching capability. Crossref is not a fuzzy search provider.
 
+## Extension samples
+
+[`samples/`](samples/) holds one source and one theme extension for authors to copy. They build and run
+their tests with the official sources, so a host contract change breaks them in the same CI run. They
+are not released and are not in the signed registry.
+
 ## Getting started
 
 ### Prerequisites
 
 - A PaperReader checkout containing the `:extension-api` module
 - JDK 21
-- Android SDK Platform 37 and Build-Tools 36.1.0
+- Android SDK Platform 37.1 and Build-Tools 36.1.0
 
 Place the PaperReader checkout in a directory named `PaperReader` under this repository, or set
 `PAPERREADER_SDK_PATH` to another absolute path. Run the local gate in
@@ -78,8 +86,8 @@ host through `PAPERREADER_HOST_SIGNER_SHA256`:
 
 ```powershell
 .\gradlew.bat `
-  -PpaperReaderSdkPath=$env:PAPERREADER_SDK_PATH `
-  -PpaperReaderHostSignerSha256=$env:PAPERREADER_HOST_SIGNER_SHA256 `
+  "-PpaperReaderSdkPath=$env:PAPERREADER_SDK_PATH" `
+  "-PpaperReaderHostSignerSha256=$env:PAPERREADER_HOST_SIGNER_SHA256" `
   assembleDebug
 ```
 
@@ -128,8 +136,9 @@ in this repository. The registry tooling and the tracked public key are in [`scr
 
 Release dispatches must still match current `main` before publishing; queued runs with stale catalogs
 fail and must be redispatched. Catalog updates use a normal fast-forward push from that verified commit.
-The API 2 channel is not published yet. Build against a signed host prerelease, publish and verify this
-channel, then promote the tested host according to its
+The API 2 channel is published and may lag the source modules in this repository until the next release.
+For each release, build against a signed host prerelease, publish and verify this channel, then promote
+the tested host according to its
 [release order](https://github.com/ImAno177/PaperReader/blob/main/docs/TESTING.md#host-and-source-release-order).
 
 ## Roadmap
@@ -171,7 +180,7 @@ provider corrections, release questions, and focused contribution discussions.
 
 Provider behavior follows the official [Semantic Scholar](https://www.semanticscholar.org/product/api),
 [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/),
-[arXiv](https://info.arxiv.org/help/api/user-manual.html), and
+[arXiv](https://info.arxiv.org/help/api/user-manual.html),
 [Europe PMC](https://europepmc.org/RestfulWebService), and
 [OpenAlex](https://docs.openalex.org) APIs. The INSPIRE-HEP source uses the
 [INSPIRE-HEP REST API](https://github.com/inspirehep/rest-api-doc). The OpenReview source uses the
