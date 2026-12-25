@@ -86,8 +86,8 @@ host through `PAPERREADER_HOST_SIGNER_SHA256`:
 
 ```powershell
 .\gradlew.bat `
-  -PpaperReaderSdkPath=$env:PAPERREADER_SDK_PATH `
-  -PpaperReaderHostSignerSha256=$env:PAPERREADER_HOST_SIGNER_SHA256 `
+  "-PpaperReaderSdkPath=$env:PAPERREADER_SDK_PATH" `
+  "-PpaperReaderHostSignerSha256=$env:PAPERREADER_HOST_SIGNER_SHA256" `
   assembleDebug
 ```
 

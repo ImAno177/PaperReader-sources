@@ -40,7 +40,8 @@ the source repository.
   diagnostics, not CI assertions, because upstream data changes without a commit.
 - `scripts/test_registry_contract.py` checks that each `SOURCES` entry matches its descriptor, that
   module names are unique, and that each display name appears in the README table and
-  `THIRD_PARTY_NOTICES.md`. It also checks the signatures and schema of the tracked catalogs.
+  `THIRD_PARTY_NOTICES.md`. It checks that the samples match the contract and stay out of `SOURCES`.
+  It also checks the signatures and schema of the tracked catalogs.
   It does not check that a catalog is current with `SOURCES`.
 
 ## Registry catalogs

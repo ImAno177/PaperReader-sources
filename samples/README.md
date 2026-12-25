@@ -18,7 +18,7 @@ the extension supplies no executable UI code.
 Set up the prerequisites in the [root README](../README.md#getting-started), then run:
 
 ```powershell
-.\gradlew.bat -PpaperReaderSdkPath=$env:PAPERREADER_SDK_PATH `
+.\gradlew.bat "-PpaperReaderSdkPath=$env:PAPERREADER_SDK_PATH" `
   :samples:source:testDebugUnitTest :samples:source:lintDebug :samples:source:assembleDebug `
   :samples:theme:testDebugUnitTest :samples:theme:lintDebug :samples:theme:assembleDebug
 ```

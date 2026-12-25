@@ -316,7 +316,7 @@ jobs:
       - name: Generate source SBOM
         env:
           SOURCE_VERSION: ${{ inputs.version_name }}
-        run: syft dir:. -o spdx-json=dist/paperreader-sources-$SOURCE_VERSION.spdx.json
+        run: syft dir:. --exclude './samples/**' -o spdx-json=dist/paperreader-sources-$SOURCE_VERSION.spdx.json
       - name: Publish source release assets
         env:
           GH_TOKEN: ${{ github.token }}
