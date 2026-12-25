@@ -246,7 +246,7 @@ jobs:
               print(f"BUILD_TOOLS_VERSION={versions['buildTools']}", file=output)
           subprocess.run([
               "sdkmanager",
-              f"platforms;android-{versions['compileSdk']}.0",
+              f"platforms;android-{versions['compileSdk']}.{versions['compileSdkMinor']}",
               f"build-tools;{versions['buildTools']}",
           ], check=True)
           PY
