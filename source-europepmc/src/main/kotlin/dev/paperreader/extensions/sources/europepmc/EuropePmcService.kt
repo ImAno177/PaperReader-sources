@@ -117,14 +117,10 @@ class EuropePmcService : PaperSourceService() {
         }
         val isOpenAccess = value["isOpenAccess"]?.jsonPrimitive?.contentOrNull.equals("Y", ignoreCase = true)
         val pdfUrl = value["fullTextUrlList"]?.jsonObject?.get("fullTextUrl")?.jsonArray.orEmpty()
-            .firstOrNull { link ->
-                link.jsonObject["documentStyle"]?.jsonPrimitive?.contentOrNull.equals("pdf", ignoreCase = true)
-            }
-            ?.jsonObject
-            ?.get("url")
-            ?.jsonPrimitive
-            ?.contentOrNull
-            ?.takeIf { isOpenAccess && it.isTrustedEuropePmcFullTextUrl() }
+            .map { it.jsonObject }
+            .filter { it["documentStyle"]?.jsonPrimitive?.contentOrNull.equals("pdf", ignoreCase = true) }
+            .mapNotNull { it["url"]?.jsonPrimitive?.contentOrNull }
+            .firstOrNull { isOpenAccess && it.isTrustedEuropePmcFullTextUrl() }
         return SourcePaperRecord(
             providerRecordId = "${source.lowercase()}:${id.lowercase()}",
             title = title,
@@ -147,21 +143,23 @@ class EuropePmcService : PaperSourceService() {
         )
     }
 
-    private fun String.exactQuery(): String? {
+    fun String.exactQuery(): String? {
         val value = trim()
         return when {
             value.matches(Regex("(?i)^pmcid:\\s*PMC\\d+$")) ->
                 "PMCID:${value.substringAfter(':').trim().uppercase()}"
             value.matches(Regex("(?i)^(?:pmid:\\s*)?\\d+$")) ->
                 "EXT_ID:${value.substringAfter(':').trim()} AND SRC:MED"
-            value.normalizeDoi() != null -> "DOI:${value.normalizeDoi()}"
+            value.normalizeDoi() != null -> "DOI:\"${value.normalizeDoi()}\""
             else -> null
         }
     }
 
     private fun String.normalizeDoi(): String? = trim()
-        .removePrefix("https://doi.org/")
         .lowercase()
+        .removePrefix("https://doi.org/")
+        .removePrefix("doi:")
+        .trim()
         .takeIf(DOI::matches)
 
     private fun String.isTrustedEuropePmcFullTextUrl(): Boolean = runCatching {

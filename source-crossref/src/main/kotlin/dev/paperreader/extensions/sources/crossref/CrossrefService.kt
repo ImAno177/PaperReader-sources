@@ -83,9 +83,8 @@ class CrossrefService : PaperSourceService() {
         val subjects = root["subject"]?.jsonArray.orEmpty().mapNotNullTo(linkedSetOf()) {
             it.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotBlank)
         }
-        val publishedDate = root["published-print"]?.jsonObject?.date()
-            ?: root["published-online"]?.jsonObject?.date()
-            ?: root["issued"]?.jsonObject?.date()
+        val dates = listOf("published-print", "published-online", "issued").mapNotNull { root[it]?.jsonObject }
+        val publishedDate = dates.firstNotNullOfOrNull { it.date() }
         return SourcePaperRecord(
             providerRecordId = doi,
             title = title,
@@ -97,16 +96,19 @@ class CrossrefService : PaperSourceService() {
             subjects = subjects.take(100).toSet(),
             doi = doi,
             publishedDate = publishedDate,
+            publicationYear = dates.firstNotNullOfOrNull { it.year() }.takeIf { publishedDate == null },
         )
     }
 
     private fun JsonObject.date(): String? {
-        val parts = this["date-parts"]?.jsonArray?.firstOrNull()?.jsonArray ?: return null
-        val year = parts.getOrNull(0)?.jsonPrimitive?.intOrNull?.takeIf { it in 1..9999 } ?: return null
-        val month = parts.getOrNull(1)?.jsonPrimitive?.intOrNull?.takeIf { it in 1..12 } ?: 1
-        val day = parts.getOrNull(2)?.jsonPrimitive?.intOrNull?.takeIf { it in 1..31 } ?: 1
-        return runCatching { LocalDate.of(year, month, day).toString() }.getOrNull()
+        val parts = dateParts().takeIf { it.size == 3 } ?: return null
+        return runCatching { LocalDate.of(parts[0], parts[1], parts[2]).toString() }.getOrNull()
     }
+
+    private fun JsonObject.year(): Int? = dateParts().firstOrNull()?.takeIf { it in 1..9999 }
+
+    private fun JsonObject.dateParts(): List<Int> =
+        this["date-parts"]?.jsonArray?.firstOrNull()?.jsonArray.orEmpty().mapNotNull { it.jsonPrimitive.intOrNull }
 
     private fun plainText(value: String): String = Jsoup.parse(value).text().trim()
 

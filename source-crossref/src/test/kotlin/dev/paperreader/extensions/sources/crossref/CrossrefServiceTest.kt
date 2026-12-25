@@ -9,6 +9,19 @@ import org.junit.Test
 
 class CrossrefServiceTest {
     @Test
+    fun `partial dates keep only the year`() {
+        listOf("[2024]", "[2024,5]").forEach { parts ->
+            val root = Json.parseToJsonElement(
+                """{"DOI":"10.1000/example","title":["T"],"issued":{"date-parts":[$parts]}}""",
+            ).jsonObject
+            val record = requireNotNull(CrossrefService.record(root, "10.1000/example"))
+
+            assertEquals(null, record.publishedDate)
+            assertEquals(2024, record.publicationYear)
+        }
+    }
+
+    @Test
     fun `exact DOI record normalizes JATS metadata and date`() {
         val root = Json.parseToJsonElement(resource("crossref-work.json")).jsonObject
         val record = CrossrefService.record(root, "10.1000/example")

@@ -17,6 +17,8 @@ internal fun normalizeDoi(raw: String): String? = raw.trim().lowercase()
 internal fun parseCrossrefWork(message: JSONObject, requestedDoi: String): SourcePaperRecord? {
     val returnedDoi = normalizeDoi(message.optString("DOI")) ?: return null
     require(returnedDoi == requestedDoi) { "Crossref returned a different DOI" }
+    val dates = listOf("published-print", "published-online", "issued").map(message::dateParts)
+    val publishedDate = dates.firstNotNullOfOrNull(::isoDate)
     return SourcePaperRecord(
         providerRecordId = returnedDoi,
         title = message.optJSONArray("title").firstString()?.take(PaperExtensionContract.MAX_TITLE_CHARACTERS)
@@ -25,18 +27,19 @@ internal fun parseCrossrefWork(message: JSONObject, requestedDoi: String): Sourc
         subjects = message.optJSONArray("subject").strings().take(PaperExtensionContract.MAX_SUBJECTS).toSet(),
         doi = returnedDoi,
         citationCount = message.optInt("is-referenced-by-count", -1).takeIf { it >= 0 },
-        publishedDate = message.dateParts("published-print") ?: message.dateParts("published-online")
-            ?: message.dateParts("issued"),
+        publishedDate = publishedDate,
+        publicationYear = dates.firstNotNullOfOrNull { it.firstOrNull() }.takeIf { publishedDate == null && it in 1..9999 },
     )
 }
 
-private fun JSONObject.dateParts(key: String): String? {
-    val parts = optJSONObject(key)?.optJSONArray("date-parts")?.optJSONArray(0) ?: return null
-    val year = parts.optInt(0, -1).takeIf { it > 0 } ?: return null
-    val month = parts.optInt(1, 1).coerceIn(1, 12)
-    val day = parts.optInt(2, 1).coerceIn(1, 31)
-    return runCatching { LocalDate.of(year, month, day).toString() }.getOrNull()
+private fun JSONObject.dateParts(key: String): List<Int> {
+    val parts = optJSONObject(key)?.optJSONArray("date-parts")?.optJSONArray(0) ?: return emptyList()
+    return List(parts.length()) { parts.optInt(it, 0) }
 }
+
+/** A date is complete only with a year, month, and day. A missing part is never filled in. */
+private fun isoDate(parts: List<Int>): String? =
+    if (parts.size == 3) runCatching { LocalDate.of(parts[0], parts[1], parts[2]).toString() }.getOrNull() else null
 
 private fun JSONArray?.firstString(): String? = this?.optString(0)?.trim()?.takeIf(String::isNotBlank)
 

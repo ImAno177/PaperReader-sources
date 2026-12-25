@@ -46,6 +46,17 @@ class CrossrefWorkParserTest {
     }
 
     @Test
+    fun keepsOnlyTheYearOfPartialDates() {
+        listOf("[2024]", "[2024,5]").forEach { parts ->
+            val work = JSONObject("""{"DOI":"$SAMPLE_DOI","title":["T"],"issued":{"date-parts":[$parts]}}""")
+            val record = requireNotNull(parseCrossrefWork(work, SAMPLE_DOI))
+
+            assertNull(record.publishedDate)
+            assertEquals(2024, record.publicationYear)
+        }
+    }
+
+    @Test
     fun normalizesOnlyDois() {
         listOf("10.5555/Sample.2024", " https://doi.org/10.5555/SAMPLE.2024 ", "doi:10.5555/sample.2024").forEach {
             assertEquals(SAMPLE_DOI, normalizeDoi(it))

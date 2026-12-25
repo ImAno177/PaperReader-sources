@@ -101,7 +101,8 @@ class InspireService : PaperSourceService() {
         private const val MAX_MANIFESTATIONS = 20
         private val RECORD_ID = Regex("[1-9]\\d{0,9}")
         private val RECORD_URL = Regex("https://inspirehep\\.net/api/literature/([1-9]\\d{0,9})")
-        private val DATE = Regex("\\d{4}(-\\d{2}){0,2}")
+        private val PARTIAL_DATE = Regex("\\d{4}(?:-(?:0[1-9]|1[0-2]))?")
+        private val DATE = Regex("\\d{4}-\\d{2}-\\d{2}")
         private val DOI_PATTERN = Regex("10\\.\\d{4,9}/[^\\s\"\\\\]+", RegexOption.IGNORE_CASE)
         private val ARXIV_ID = Regex("(?:\\d{4}\\.\\d{4,5}|[a-z][a-z0-9.-]*/\\d{7})", RegexOption.IGNORE_CASE)
         private val ARXIV_VERSION = Regex("v\\d+$")
@@ -227,6 +228,7 @@ class InspireService : PaperSourceService() {
                     },
                     citationCount = metadata["citation_count"]?.let(::intOf)?.takeIf { it >= 0 },
                     publishedDate = publishedDate(metadata),
+                    publicationYear = publicationYear(metadata).takeIf { publishedDate(metadata) == null },
                     manifestations = metadata.objects("documents").mapNotNull(::manifestation).take(MAX_MANIFESTATIONS),
                 )
             }.getOrNull()
@@ -234,12 +236,7 @@ class InspireService : PaperSourceService() {
 
         fun isoDate(value: String?): String? {
             val text = value?.trim()?.takeIf(DATE::matches) ?: return null
-            val full = when (text.count { it == '-' }) {
-                0 -> "$text-01-01"
-                1 -> "$text-01"
-                else -> text
-            }
-            return runCatching { LocalDate.parse(full).toString() }.getOrNull()
+            return runCatching { LocalDate.parse(text).toString() }.getOrNull()
         }
 
         private fun recordOf(root: JsonObject?): JsonObject? = hitsOf(root).firstOrNull() as? JsonObject
@@ -291,9 +288,15 @@ class InspireService : PaperSourceService() {
         private fun publishedDate(metadata: JsonObject): String? =
             isoDate(metadata.text("earliest_date"))
                 ?: isoDate(metadata.text("preprint_date"))
-                ?: metadata.objects("publication_info").firstNotNullOfOrNull { info ->
-                    info["year"]?.let(::intOf)?.let { isoDate(it.toString()) }
-                }
+
+        /** The year of a partial date such as `2012` or `2012-07`, or of the publication. */
+        fun publicationYear(metadata: JsonObject): Int? =
+            (listOf("earliest_date", "preprint_date").mapNotNull { yearOf(metadata.text(it)) } +
+                metadata.objects("publication_info").mapNotNull { info -> info["year"]?.let(::intOf) })
+                .firstOrNull { it in 1..9999 }
+
+        private fun yearOf(value: String?): Int? =
+            value?.trim()?.takeIf(PARTIAL_DATE::matches)?.take(4)?.toInt()
 
         private fun manifestation(document: JsonObject): SourceManifestation? {
             if (document.bool("fulltext") != true || document.bool("hidden") == true) return null

@@ -22,6 +22,11 @@ internal object DblpParser {
     private const val MAX_URL_CHARACTERS = 2_048
 
     private val DOI = Regex("10\\.\\d{4,9}/\\S+", RegexOption.IGNORE_CASE)
+    private val XML_FEATURES = listOf(
+        "http://apache.org/xml/features/nonvalidating/load-external-dtd",
+        "http://xml.org/sax/features/external-general-entities",
+        "http://xml.org/sax/features/external-parameter-entities",
+    )
     private val HOMONYM_NUMBER = Regex("\\s+\\d{4}$")
     private val ARXIV_ID = Regex(
         "(?:\\d{4}\\.\\d{4,5}|[a-z][a-z0-9.-]*/\\d{7})(?:v\\d+)?",
@@ -52,6 +57,7 @@ internal object DblpParser {
             authors = element.childElements("author").map { it.textContent },
             electronicEditions = element.childElements("ee").map { it.textContent },
             doi = null,
+            year = element.childElements("year").firstOrNull()?.textContent,
         ).toRecord()
     }
 
@@ -61,6 +67,7 @@ internal object DblpParser {
         authors = ((info["authors"] as? JsonObject)?.get("author")).elements().mapNotNull { it.text()?.unescape() },
         electronicEditions = info["ee"].elements().mapNotNull { it.text()?.unescape() },
         doi = info["doi"].text()?.unescape(),
+        year = info["year"].text(),
     )
 
     /** dblp escapes the XML special characters inside its JSON strings. */
@@ -71,10 +78,11 @@ internal object DblpParser {
         DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = false
             isExpandEntityReferences = false
-            setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
-            setFeature("http://xml.org/sax/features/external-general-entities", false)
-            setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-        }.newDocumentBuilder().parse(InputSource(StringReader(body)))
+            // Android's parser rejects these features, so the empty entity resolver below also blocks external entities.
+            XML_FEATURES.forEach { feature -> runCatching { setFeature(feature, false) } }
+        }.newDocumentBuilder().apply {
+            setEntityResolver { _, _ -> InputSource(StringReader("")) }
+        }.parse(InputSource(StringReader(body)))
     } catch (error: Exception) {
         throw IllegalArgumentException("dblp record response is not valid XML", error)
     }
@@ -101,6 +109,7 @@ internal object DblpParser {
         val authors: List<String>,
         val electronicEditions: List<String>,
         val doi: String?,
+        val year: String?,
     ) {
         fun toRecord(): SourcePaperRecord? {
             val recordKey = key?.takeIf { it.length <= 256 && DblpService.RECORD_KEY.matches(it) } ?: return null
@@ -122,6 +131,7 @@ internal object DblpParser {
                 manifestations = links.take(MAX_MANIFESTATIONS).map { link ->
                     SourceManifestation(type = "other", landingPageUrl = link)
                 },
+                publicationYear = year?.trim()?.toIntOrNull()?.takeIf { it in 1..9999 },
             )
         }
     }

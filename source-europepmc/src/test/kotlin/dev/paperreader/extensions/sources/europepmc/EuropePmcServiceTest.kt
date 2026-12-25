@@ -7,6 +7,26 @@ import org.junit.Test
 
 class EuropePmcServiceTest {
     @Test
+    fun `labelled DOI becomes a quoted exact query`() {
+        listOf("doi:10.1000/Biomed(1)", "https://doi.org/10.1000/biomed(1)", "DOI: 10.1000/biomed(1)").forEach { raw ->
+            assertEquals("DOI:\"10.1000/biomed(1)\"", with(EuropePmcService) { raw.exactQuery() })
+        }
+    }
+
+    @Test
+    fun `trusted PDF is found after an untrusted one`() {
+        val json = resource("europe-pmc-work.json").replace(
+            "\"fullTextUrl\": [{",
+            "\"fullTextUrl\": [{\"documentStyle\": \"pdf\", \"url\": \"https://example.org/x.pdf\"}, {",
+        )
+
+        assertEquals(
+            "https://europepmc.org/articles/PMC1234567/bin/paper.pdf",
+            EuropePmcService.record(Json.parseToJsonElement(json))!!.manifestations.single().pdfUrl,
+        )
+    }
+
+    @Test
     fun `open access record keeps trusted full text and biomedical identifiers`() {
         val record = EuropePmcService.record(Json.parseToJsonElement(resource("europe-pmc-work.json")))
 

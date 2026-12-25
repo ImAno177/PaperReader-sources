@@ -57,6 +57,7 @@ class SemanticScholarService : PaperSourceService() {
                         "$BASE/paper/search/match?query=${encode(titleQuery)}&fields=$fields",
                     ),
                 ).jsonObject["data"]?.jsonArray?.firstOrNull()?.let(::record)
+                    ?.takeIf { isSameTitle(titleQuery, it.title) }
             }.getOrElse { error ->
                 if (error is SourceNotFoundException) null else throw error
             }
@@ -108,6 +109,15 @@ class SemanticScholarService : PaperSourceService() {
         return tokens.size >= 4 && tokens.any { it.lowercase() in TITLE_STOP_WORDS }
     }
 
+    /** The match endpoint returns the closest title, so a topic query must fall through to ranked search. */
+    fun isSameTitle(query: String, title: String): Boolean {
+        val wanted = titleKey(query)
+        return wanted.isNotEmpty() && (wanted == titleKey(title) || wanted == titleKey(title.substringBefore(':')))
+    }
+
+    private fun titleKey(value: String): String =
+        value.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+
     fun record(element: JsonElement): SourcePaperRecord? {
         val value = element as? JsonObject ?: return null
         val id = value["paperId"].text()
@@ -126,13 +136,11 @@ class SemanticScholarService : PaperSourceService() {
         val pmid = externalIds?.get("PubMed").text()
             ?.takeIf { it.matches(Regex("[1-9]\\d{0,9}")) }
         val pmcid = externalIds?.get("PubMedCentral").text()
-            ?.uppercase()
+            ?.let { "PMC" + it.trim().uppercase().removePrefix("PMC") }
             ?.takeIf { it.matches(Regex("PMC[1-9]\\d{0,9}")) }
         val publishedDate = value["publicationDate"].text()
             ?.takeIf { ISO_DATE.matches(it) && runCatching { LocalDate.parse(it) }.isSuccess }
-            ?: value["year"].int()
-                ?.takeIf { it in 1..9999 }
-                ?.let { LocalDate.of(it, 1, 1).toString() }
+        val publicationYear = value["year"].int().takeIf { publishedDate == null && it in 1..9999 }
         val authors = (value["authors"] as? JsonArray).orEmpty().mapNotNull { author ->
             (author as? JsonObject)?.get("name").text()?.trim()
                 ?.takeIf { it.isNotBlank() && it.length <= MAX_AUTHOR_CHARACTERS }
@@ -149,6 +157,7 @@ class SemanticScholarService : PaperSourceService() {
             pmcid = pmcid,
             citationCount = value["citationCount"].int()?.takeIf { it >= 0 },
             publishedDate = publishedDate,
+            publicationYear = publicationYear,
         )
     }
 
@@ -194,7 +203,7 @@ class SemanticScholarService : PaperSourceService() {
         SourceIdentifierType.DOI -> "DOI:$identifier"
         SourceIdentifierType.ARXIV -> "ARXIV:${identifier.replace(ARXIV_VERSION_SUFFIX, "")}"
         SourceIdentifierType.PMID -> "PMID:$identifier"
-        SourceIdentifierType.PMCID -> "PMCID:${identifier.uppercase()}"
+        SourceIdentifierType.PMCID -> "PMCID:${identifier.uppercase().removePrefix("PMC")}"
     }
 
     private fun String.normalizeDoi(): String? = trim()
