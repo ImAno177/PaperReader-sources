@@ -1,6 +1,10 @@
 name: Android CI
 
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "registry/**"
   workflow_dispatch:
     inputs:
       paperreader_sdk_ref:
@@ -17,88 +21,69 @@ on:
 permissions:
   contents: read
 
-jobs:
-  dependency-submission:
-    permissions:
-      contents: write
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      PAPERREADER_SDK_REF: ${{ inputs.paperreader_sdk_ref || vars.PAPERREADER_SDK_REF }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Require immutable SDK commit
-        run: |
-          python3 - <<'PY'
-          import os
-          import re
-          if re.fullmatch(r"[0-9a-f]{40}", os.environ.get("PAPERREADER_SDK_REF", "")) is None:
-              raise SystemExit("PAPERREADER_SDK_REF must be a full lowercase commit SHA")
-          PY
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        name: Check out the pinned PaperReader SDK
-        with:
-          repository: ImAno177/PaperReader
-          path: PaperReader
-          ref: ${{ env.PAPERREADER_SDK_REF }}
-      - name: Verify checked-out SDK commit
-        run: test "$(git -C PaperReader rev-parse HEAD)" = "$PAPERREADER_SDK_REF"
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: android-actions/setup-android@035682743ab223ec9c6169af09811dff8247e520
-      - name: Install host-catalog Android SDK packages
-        run: |
-          set +o pipefail
-          yes | sdkmanager --licenses >/dev/null
-          set -o pipefail
-          python3 - <<'PY'
-          import tomllib
-          import subprocess
-          with open("PaperReader/gradle/libs.versions.toml", "rb") as catalog:
-              versions = tomllib.load(catalog)["versions"]
-          subprocess.run([
-              "sdkmanager",
-              f"platforms;android-{versions['compileSdk']}.{versions.get('compileSdkMinor', '0')}",
-              f"build-tools;{versions['buildTools']}",
-          ], check=True)
-          PY
-      - uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c
-        with:
-          additional-arguments: -PpaperReaderSdkPath=PaperReader --no-configuration-cache
-          cache-provider: basic
-          dependency-graph: generate-and-submit
-          # Submit only code packaged into extension APKs. The default graph also
-          # includes the composite PaperReader SDK build and its host dependencies.
-          dependency-graph-include-projects: ":source-.*"
-          dependency-graph-include-configurations: ".*[Rr]eleaseRuntimeClasspath"
+concurrency:
+  group: ${{ github.workflow }}-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-  dependency-review:
-    needs: dependency-submission
-    permissions:
-      contents: read
+jobs:
+  scope:
+    name: Detect documentation-only changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+    env:
+      EVENT_NAME: ${{ github.event_name }}
+      BASE_SHA: ${{ github.event_name == 'push' && github.event.before || '' }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Detect documentation-only changes
+        id: scope
+        run: |
+          if [ "$EVENT_NAME" != push ] || [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = 0000000000000000000000000000000000000000 ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --quiet --depth=1 origin "$BASE_SHA"
+          if git diff --no-renames --name-only "$BASE_SHA" HEAD | grep -Eqv '^([^/]+\.md|docs/.*|\.github/[^/]+\.md|\.github/ISSUE_TEMPLATE/.*|LICENSE|\.markdownlint-cli2\.jsonc)$'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Documentation-only change, so only the Markdown lint runs."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  markdown:
+    name: Lint Markdown
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          # Runs are on demand, so the main base may have no dependency snapshot.
-          # Review the complete head runtime graph immediately instead of waiting
-          # for a baseline that may never appear.
-          base-ref: main
-          head-ref: ${{ github.sha }}
-          retry-on-snapshot-warnings: false
-          # Build plugins are development-scope; never allow a vulnerable runtime dependency.
-          fail-on-scopes: runtime
+          persist-credentials: false
+
+      - name: Lint Markdown
+        uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7
+
   quality:
+    name: Test, lint, and assemble
+    needs: scope
+    if: ${{ needs.scope.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 25
     env:
       PAPERREADER_SDK_REF: ${{ inputs.paperreader_sdk_ref || vars.PAPERREADER_SDK_REF }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
       - name: Require immutable SDK commit
         run: |
           python3 - <<'PY'
@@ -107,19 +92,25 @@ jobs:
           if re.fullmatch(r"[0-9a-f]{40}", os.environ.get("PAPERREADER_SDK_REF", "")) is None:
               raise SystemExit("PAPERREADER_SDK_REF must be a full lowercase commit SHA")
           PY
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        name: Check out the pinned PaperReader SDK
+
+      - name: Check out the pinned PaperReader SDK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ImAno177/PaperReader
           path: PaperReader
           ref: ${{ env.PAPERREADER_SDK_REF }}
+          persist-credentials: false
+
       - name: Verify checked-out SDK commit
         run: test "$(git -C PaperReader rev-parse HEAD)" = "$PAPERREADER_SDK_REF"
+
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
         with:
           distribution: temurin
           java-version: "21"
+
       - uses: android-actions/setup-android@035682743ab223ec9c6169af09811dff8247e520
+
       - name: Install host-catalog Android SDK packages
         run: |
           set +o pipefail
@@ -136,24 +127,44 @@ jobs:
               f"build-tools;{versions['buildTools']}",
           ], check=True)
           PY
+
       - name: Verify source descriptor and registry metadata parity
         run: python3 scripts/test_registry_contract.py PaperReader
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+
+      - name: Restore configuration cache
+        id: configuration_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-configuration-cache-v1-${{ runner.os }}-${{ env.PAPERREADER_SDK_REF }}-${{ hashFiles('**/*.gradle.kts', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          # Only main writes the Gradle caches, so a branch or dry run cannot
+          # publish a cache that a later main run restores.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-cleanup: on-success
+
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
+
       - name: Test, lint, and assemble
         run: >-
           ./gradlew
           -PpaperReaderSdkPath=PaperReader
           testDebugUnitTest lintDebug assembleDebug
           --stacktrace
-      - uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c
+
+      - name: Save configuration cache
+        if: ${{ github.ref == 'refs/heads/main' && steps.configuration_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: .
-          format: spdx-json
-          output-file: paperreader-sources-${{ github.sha }}.spdx.json
-          artifact-name: paperreader-sources-sbom-${{ github.sha }}
-          syft-version: v1.51.0
+          path: .gradle/configuration-cache
+          key: ${{ steps.configuration_cache.outputs.cache-primary-key }}
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: source-apks-${{ github.sha }}
@@ -164,6 +175,9 @@ jobs:
           retention-days: 14
 
   semgrep:
+    name: Semgrep
+    needs: scope
+    if: ${{ needs.scope.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

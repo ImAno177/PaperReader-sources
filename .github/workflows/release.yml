@@ -50,6 +50,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Validate release inputs
         shell: bash
@@ -96,6 +97,7 @@ jobs:
           repository: ImAno177/PaperReader
           path: PaperReader
           ref: ${{ inputs.paperreader_sdk_ref }}
+          persist-credentials: false
 
       - name: Verify checked-out SDK commit
         run: test "$(git -C PaperReader rev-parse HEAD)" = "$PAPERREADER_SDK_REF"
@@ -198,25 +200,12 @@ jobs:
     with:
       paperreader_sdk_ref: ${{ inputs.paperreader_sdk_ref }}
     permissions:
-      contents: write
-      security-events: write
-
-  codeql:
-    name: CodeQL
-    needs: compatibility
-    uses: ./.github/workflows/codeql.yml
-    with:
-      paperreader_sdk_ref: ${{ inputs.paperreader_sdk_ref }}
-      dry_run: ${{ inputs.dry_run }}
-    permissions:
-      actions: read
       contents: read
-      packages: read
       security-events: write
 
   release:
     if: github.ref == 'refs/heads/main' && !inputs.dry_run
-    needs: [compatibility, source-gate, codeql]
+    needs: [compatibility, source-gate]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:

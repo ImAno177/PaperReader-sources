@@ -33,7 +33,11 @@ The registry tests and the release checks in `scripts/check_release_version.py` 
 
 ## Continuous integration
 
-CI runs on demand, not on pushes or pull requests. Start it for a branch with:
+`android-ci.yml` runs on every push to `main`, on dispatch, and from the release workflow. It does not run on
+pull requests. A push that changes only Markdown, `docs/`, the license, or the Markdown lint config runs only the
+Markdown lint, and a push that changes only `registry/**` does not run CI, so the catalog commit that a release
+publishes does not start a second run. Runs on any other branch read the Gradle caches without writing them;
+only runs on `main` write them. Start a run for a branch with:
 
 ```powershell
 gh workflow run android-ci.yml --repo ImAno177/PaperReader-sources --ref <branch>
@@ -43,8 +47,8 @@ Add `-f paperreader_sdk_ref=<40-character SHA>` to test a host SDK commit other 
 `PAPERREADER_SDK_REF` repository variable.
 
 A pull request merges after the local gate above passes on its head commit and a code review finds no
-open problems. No GitHub status check is required. Release workflows run the Android gate, CodeQL, and
-the release compatibility checks on the release commit before they publish anything.
+open problems. No GitHub status check is required. Release workflows run the Android gate and the release
+compatibility checks on the release commit before they publish anything.
 
 A release dry run (`dry_run=true`) runs the same checks from any branch, publishes nothing, and does
 not restore the extension signing keys. Use `0.0.0-dry-run` as `version_name` and
