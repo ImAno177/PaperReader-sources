@@ -16,7 +16,7 @@ on:
         required: true
         type: string
       host_release_tag:
-        description: Existing PaperReader host release tag containing app-release.apk
+        description: Existing PaperReader host release tag containing paperreader-<version>.apk or app-release.apk
         required: true
         type: string
       dry_run:
@@ -122,11 +122,22 @@ jobs:
             exit 1
           fi
           mkdir -p "$RUNNER_TEMP/host-release"
-          gh release download "$HOST_RELEASE_TAG" \
+          host_asset="paperreader-${HOST_RELEASE_TAG#v}.apk"
+          if ! gh release download "$HOST_RELEASE_TAG" \
             --repo ImAno177/PaperReader \
-            --pattern app-release.apk \
+            --pattern "$host_asset" \
             --dir "$RUNNER_TEMP/host-release" \
-            --clobber
+            --clobber; then
+            host_asset=app-release.apk
+            gh release download "$HOST_RELEASE_TAG" \
+              --repo ImAno177/PaperReader \
+              --pattern "$host_asset" \
+              --dir "$RUNNER_TEMP/host-release" \
+              --clobber
+          fi
+          if [ "$host_asset" != app-release.apk ]; then
+            mv "$RUNNER_TEMP/host-release/$host_asset" "$RUNNER_TEMP/host-release/app-release.apk"
+          fi
           test -s "$RUNNER_TEMP/host-release/app-release.apk"
 
       - name: Set up Android SDK
