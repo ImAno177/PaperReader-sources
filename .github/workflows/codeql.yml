@@ -100,6 +100,8 @@ jobs:
           queries: security-extended
 
       - name: Build for CodeQL extraction
+        env:
+          CODEQL_EXTRACTOR_KOTLIN_OVERRIDE_MAXIMUM_VERSION_LIMIT: 2.5.99
         run: >-
           ./gradlew
           -PpaperReaderSdkPath=PaperReader
