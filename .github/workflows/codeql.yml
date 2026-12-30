@@ -105,6 +105,7 @@ jobs:
         run: >-
           ./gradlew
           -PpaperReaderSdkPath=PaperReader
+          -Pkotlin.compiler.execution.strategy=in-process
           assembleDebug
           --no-daemon
           --no-configuration-cache
