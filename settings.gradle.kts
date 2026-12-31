@@ -1,10 +1,23 @@
 pluginManagement {
-    repositories { google(); mavenCentral(); gradlePluginPortal() }
+    repositories {
+        google()
+        maven(providers.gradleProperty("paperreader.mavenCentralMirror").get()) {
+            name = "MavenCentralMirror"
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
 }
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google(); mavenCentral() }
+    repositories {
+        google()
+        maven(providers.gradleProperty("paperreader.mavenCentralMirror").get()) {
+            name = "MavenCentralMirror"
+        }
+        mavenCentral()
+    }
 }
 
 rootProject.name = "PaperReader-sources"

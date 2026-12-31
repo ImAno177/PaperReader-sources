@@ -98,8 +98,8 @@ not deterministic tests.
 CI checks out the host SDK from the immutable `PAPERREADER_SDK_REF` repository variable. A manual
 dispatch may supply a different full commit SHA. Source releases require the matching host SDK commit,
 a successful host release workflow run for that commit, and a host APK whose certificate matches the
-configured signer pin. Each release also runs the Android gate and CodeQL on the release commit before
-publishing. CI is dispatched on demand (see [CONTRIBUTING.md](CONTRIBUTING.md#continuous-integration)).
+configured signer pin. Each release also runs the Android gate on the release commit before publishing.
+CI runs on pushes to `main` and on demand (see [CONTRIBUTING.md](CONTRIBUTING.md#continuous-integration)).
 
 The local host demo enables the arXiv readable-document capability with
 `paperReaderDevSourceCapabilities=search,details,pdf_link,readable_document` and must use the same

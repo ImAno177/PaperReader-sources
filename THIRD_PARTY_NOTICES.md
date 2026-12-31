@@ -10,7 +10,7 @@ Provider APIs and paper records retain their own terms and provenance. This repo
 rights to redistribute paper full text. Semantic Scholar, Crossref, arXiv, Europe PMC, OpenAlex, dblp,
 OpenReview, and INSPIRE-HEP names and data remain subject to their respective terms. OpenAlex data is released under CC0.
 
-dblp metadata is licensed under CC0 1.0 (https://dblp.org/db/about/copyright.html). dblp asks that
+dblp metadata is licensed under CC0 1.0 (<https://dblp.org/db/about/copyright.html>). dblp asks that
 it be credited as the source and provides its data without warranty. The dblp source does not
 claim a license for any electronic edition it links to.
 
@@ -20,5 +20,5 @@ holds a copyright interest. Each article keeps the license value its record decl
 verbatim. Comments and reviews are CC BY 4.0, and the OpenReview source does not ship them.
 
 INSPIRE-HEP metadata is reusable under CC0 with the conditions in its terms of use
-(https://help.inspirehep.net/knowledge-base/terms-of-use/). The INSPIRE-HEP source shows abstracts
+(<https://help.inspirehep.net/knowledge-base/terms-of-use/>). The INSPIRE-HEP source shows abstracts
 only from arXiv or CERN, uses only permitted keywords, and never requests email addresses.
