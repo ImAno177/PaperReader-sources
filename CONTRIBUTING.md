@@ -36,8 +36,8 @@ The registry tests and the release checks in `scripts/check_release_version.py` 
 `android-ci.yml` runs on every push to `main`, on dispatch, and from the release workflow. It does not run on
 pull requests. A push that changes only Markdown, `docs/`, the license, or the Markdown lint config runs only the
 Markdown lint, and a push that changes only `registry/**` does not run CI, so the catalog commit that a release
-publishes does not start a second run. Runs on any other branch read the Gradle caches without writing them;
-only runs on `main` write them. Start a run for a branch with:
+publishes does not start a second run. Dispatched runs, release dry runs, and runs on other branches read the Gradle caches without
+writing them; only pushes to `main` write them. Start a run for a branch with:
 
 ```powershell
 gh workflow run android-ci.yml --repo ImAno177/PaperReader-sources --ref <branch>

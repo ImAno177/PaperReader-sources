@@ -143,9 +143,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
         with:
-          # Only main writes the Gradle caches, so a branch or dry run cannot
-          # publish a cache that a later main run restores.
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          # Only pushes to main write the Gradle caches, so a branch, dispatch, or
+          # release dry run cannot publish a cache that a later main run restores.
+          cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
           cache-cleanup: on-success
 
       - name: Make Gradle wrapper executable
@@ -159,7 +159,7 @@ jobs:
           --stacktrace
 
       - name: Save configuration cache
-        if: ${{ github.ref == 'refs/heads/main' && steps.configuration_cache.outputs.cache-hit != 'true' }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.configuration_cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .gradle/configuration-cache

@@ -223,6 +223,7 @@ jobs:
           repository: ImAno177/PaperReader
           path: PaperReader
           ref: ${{ inputs.paperreader_sdk_ref }}
+          persist-credentials: false
       - name: Verify checked-out SDK commit
         run: test "$(git -C PaperReader rev-parse HEAD)" = "$PAPERREADER_SDK_REF"
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
